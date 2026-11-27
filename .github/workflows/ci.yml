@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  openspec:
+    name: Validate OpenSpec
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate changes and specs
+        run: npx --yes @fission-ai/openspec@2.2.0 validate --all --strict
+
+  gateway:
+    name: Gateway (Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/gateway
+    steps:
+      - uses: actions/checkout@v4
+
+      # The gateway module is created by the first implementation task.
+      # Until it exists, the Go steps are skipped instead of failing.
+      - name: Check for gateway module
+        id: module
+        working-directory: .
+        run: |
+          if [ -f services/gateway/go.mod ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::services/gateway/go.mod not found; skipping Go checks."
+          fi
+
+      - uses: actions/setup-go@v5
+        if: steps.module.outputs.present == 'true'
+        with:
+          go-version-file: services/gateway/go.mod
+          # The gateway uses only the standard library, so there is no go.sum to key a cache on.
+          cache: false
+
+      - name: Check formatting
+        if: steps.module.outputs.present == 'true'
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        if: steps.module.outputs.present == 'true'
+        run: go vet ./...
+
+      - name: Lint
+        if: steps.module.outputs.present == 'true'
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.15.0
+          working-directory: services/gateway
+
+      - name: Test with race detector
+        if: steps.module.outputs.present == 'true'
+        run: go test -race -count=1 ./...

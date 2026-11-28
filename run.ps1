@@ -20,6 +20,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $previousProgressPreference = $ProgressPreference
 $ProgressPreference = 'SilentlyContinue'
+$script:dashboardPortWasSpecified = $PSBoundParameters.ContainsKey('DashboardPort')
 $script:repoRoot = $PSScriptRoot
 if (-not $EnvFile) { $EnvFile = Join-Path $script:repoRoot '.env' }
 $script:originalEnvironment = @{}
@@ -194,6 +195,14 @@ function Wait-DevelopmentReady([string]$Uri, [string]$Name) {
 
 function Invoke-DevelopmentStack {
     Import-DevelopmentEnvironment $EnvFile
+    if (-not $script:dashboardPortWasSpecified) {
+        $configuredDashboardPort = 0
+        if (-not [int]::TryParse((Get-DevelopmentSetting 'NEXUSGATE_DASHBOARD_PORT' ([string]$DashboardPort)), [ref]$configuredDashboardPort) -or
+            $configuredDashboardPort -lt 1 -or $configuredDashboardPort -gt 65535) {
+            throw 'NEXUSGATE_DASHBOARD_PORT must be from 1 to 65535.'
+        }
+        $script:DashboardPort = $configuredDashboardPort
+    }
     $commands = @('go', 'node', 'npm.cmd')
     if (-not $SkipDatabase) { $commands += 'docker' }
     foreach ($command in $commands) {

@@ -43,6 +43,7 @@ function Reset-RunnerTest {
     $script:runnerExitCode = 0
     $script:EnvFile = Join-Path $fixture 'missing.env'
     $script:DashboardPort = 31001
+    $script:dashboardPortWasSpecified = $false
     $script:SkipDatabase = $true
     $script:Seed = $false
     $script:Check = $true
@@ -111,6 +112,17 @@ try {
     Invoke-Expression $cleanupBlock
     Assert-True ($runnerExitCode -eq 0 -and $script:nativeCalls.Count -eq 0 -and $script:ownedProcesses.Count -eq 0) 'Preflight started external work.'
     Write-Output 'PASS preflight: no native commands, builds, installs, containers or child processes'
+
+    Reset-RunnerTest
+    Set-DevelopmentVariable 'NEXUSGATE_DASHBOARD_PORT' '31006'
+    Invoke-Expression $cleanupBlock
+    Assert-True ($script:DashboardPort -eq 31006) 'Dashboard environment setting was ignored.'
+    Reset-RunnerTest
+    $script:dashboardPortWasSpecified = $true
+    Set-DevelopmentVariable 'NEXUSGATE_DASHBOARD_PORT' '31006'
+    Invoke-Expression $cleanupBlock
+    Assert-True ($script:DashboardPort -eq 31001) 'Dashboard environment setting overrode the explicit parameter.'
+    Write-Output 'PASS dashboard port: environment default supported; explicit parameter wins'
 
     Reset-RunnerTest
     Set-DevelopmentVariable 'NEXUSGATE_CP_ADDR' '127.0.0.1:31001'

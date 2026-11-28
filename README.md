@@ -45,7 +45,8 @@ Defaults are project `nexusgate-dev`, PostgreSQL port 55432, API
 `127.0.0.1:8081`, gateway `127.0.0.1:8080`, and dashboard port 3000.
 When working alongside other developers/agents, use your assigned Compose project
 and database/API ports from AGENTS.md. `-DashboardPort` selects a different frontend
-port. Busy listeners are left alone and reported as errors.
+port (or set `NEXUSGATE_DASHBOARD_PORT` in `.env`). An explicit parameter takes
+precedence. Busy listeners are left alone and reported as errors.
 
 The gateway uses `NEXUSGATE_CONFIG` (default
 `services/gateway/routes.example.json`), with relative paths resolved from the

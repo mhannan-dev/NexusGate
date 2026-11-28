@@ -20,7 +20,7 @@ v0.2.0 promises a reviewer can start NexusGate with one command and watch it han
 
 ### Modified Capabilities
 
-None.
+- `control-plane-auth`: "Listen only on loopback" gains an explicit opt-in (`NEXUSGATE_ALLOW_CONTAINER_BIND=true`) that allows an all-interfaces address inside a container; specific non-loopback addresses stay refused.
 
 ## Impact
 

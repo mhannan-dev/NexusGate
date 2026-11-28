@@ -8,7 +8,7 @@
 ## 2. Images
 
 - [ ] 2.1 Add multi-stage Dockerfiles for fault-api, the gateway and the management-api (distroless `nonroot` runtime, static binaries, `-trimpath`), and `healthcheck` subcommands for the gateway (admin `/health/ready`) and the management-api (`/health/live`). Requires `add-gateway-health-and-metrics` 1.1 and the merged management-api rename. Verify each image builds and that `docker run --rm <image> healthcheck` against a running container exits 0, and that the container user is not root.
-- [ ] 2.2 Add the management-api container bind exception (`NEXUSGATE_CP_ADDR=0.0.0.0:...` only with `NEXUSGATE_ALLOW_CONTAINER_BIND=true`). Verify with config tests that `0.0.0.0` is still rejected without the flag.
+- [ ] 2.2 Add the management-api container bind exception (`NEXUSGATE_CP_ADDR=0.0.0.0:...` only with `NEXUSGATE_ALLOW_CONTAINER_BIND=true`). Verify with config tests for each scenario of the MODIFIED "Listen only on loopback" requirement: `0.0.0.0` refused without the flag, accepted with it, and a specific non-loopback IP refused even with it.
 
 ## 3. Compose Stack
 

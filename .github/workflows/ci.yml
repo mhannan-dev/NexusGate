@@ -112,16 +112,20 @@ jobs:
         run: sqlc diff
 
       - name: Vet
-        run: go vet ./...
+        run: go vet -tags integration ./...
 
       - name: Lint
         uses: golangci/golangci-lint-action@v8
         with:
           version: v2.15.0
           working-directory: services/control-plane
+          args: --build-tags integration
 
       - name: Test with race detector
         run: go test -race -count=1 ./...
+
+      - name: Integration test (PostgreSQL)
+        run: go test -race -count=1 -tags integration ./...
 
   dashboard:
     name: Dashboard (React)

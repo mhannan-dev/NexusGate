@@ -46,6 +46,9 @@ git worktree remove ../NexusGate-<agent>
 | Claude Code | `nexusgate-claude` | `55432` | `127.0.0.1:8081` |
 | OpenCode | `nexusgate-opencode` | `55442` | `127.0.0.1:8091` |
 | Codex CLI | `nexusgate-codex` | `55452` | `127.0.0.1:8101` |
+| Copilot in VS Code | `nexusgate-copilot` | `55462` | `127.0.0.1:8111` |
+
+GateMart's own PostgreSQL (pgvector) for the OpenCode worktree uses `127.0.0.1:55443`, in a container named `gatemart-opencode-db`.
 
 **Tests never use fixed ports or shared databases.** Go tests listen on `127.0.0.1:0` (`httptest`), and database integration tests start their own PostgreSQL with testcontainers. Only manual runs use the ports above.
 

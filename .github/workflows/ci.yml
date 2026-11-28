@@ -164,9 +164,10 @@ jobs:
           cache: false
 
       # Reports only vulnerabilities that the code can actually reach, in dependencies and in the
-      # Go standard library (so an outdated toolchain in go.mod fails the job too).
+      # Go standard library (so an outdated toolchain in go.mod fails the job too). The integration
+      # tag also scans test-only dependencies such as testcontainers.
       - name: govulncheck
         working-directory: ${{ matrix.module }}
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
-          govulncheck ./...
+          govulncheck -tags integration ./...

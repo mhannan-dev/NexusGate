@@ -22,14 +22,14 @@ The NexusGate core has no PHP dependencies. Demo applications in `examples/` may
 
 ### Gateway
 
-The gateway forwards requests under `/proxy/` to one upstream on the same machine and listens only on `127.0.0.1:8080`. It needs Go 1.27+:
+The gateway routes requests to upstreams by host, path prefix and method, using a JSON route file read at startup. It listens on `127.0.0.1:8080` unless `NEXUSGATE_LISTEN_ADDR` says otherwise. It needs Go 1.27+:
 
 ```powershell
-$env:NEXUSGATE_UPSTREAM_URL = 'http://127.0.0.1:9000'
+$env:NEXUSGATE_CONFIG = 'services/gateway/routes.example.json'
 go run ./services/gateway/cmd/gateway
 ```
 
-See [`services/gateway/README.md`](services/gateway/README.md) for its limits, configuration rules and a smoke test.
+See [`services/gateway/README.md`](services/gateway/README.md) for the route file format, limits and a two-upstream smoke test.
 
 ### Dashboard prototype
 

@@ -1,7 +1,7 @@
 // Command gateway runs the NexusGate data plane.
 //
-// It forwards requests under /proxy/ to the upstream in NEXUSGATE_UPSTREAM_URL and listens only on
-// 127.0.0.1:8080.
+// It routes requests to upstreams using the JSON route file in NEXUSGATE_CONFIG and listens on
+// NEXUSGATE_LISTEN_ADDR (default 127.0.0.1:8080).
 package main
 
 import (
@@ -38,7 +38,7 @@ func main() {
 }
 
 // run loads configuration and serves until ctx is cancelled. When listener is nil it listens on
-// config.ListenAddr; tests pass their own listener.
+// the configured listen address; tests pass their own listener.
 func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, listener net.Listener) error {
 	cfg, err := config.Load(getenv)
 	if err != nil {
@@ -46,15 +46,15 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, l
 	}
 
 	if listener == nil {
-		listener, err = net.Listen("tcp", config.ListenAddr)
+		listener, err = net.Listen("tcp", cfg.ListenAddr)
 		if err != nil {
-			return fmt.Errorf("listen on %s: %w", config.ListenAddr, err)
+			return fmt.Errorf("listen on %s: %w", cfg.ListenAddr, err)
 		}
 	}
 
-	server := newServer(proxy.New(proxy.DefaultOptions(cfg.Upstream, logger)), logger, readHeaderTimeout)
+	server := newServer(proxy.New(proxy.DefaultOptions(cfg.Routes, logger)), logger, readHeaderTimeout)
 
-	return serve(ctx, server, listener, logger, cfg.Upstream.String())
+	return serve(ctx, server, listener, logger, cfg)
 }
 
 // newServer configures the HTTP server. A client that does not finish sending request headers
@@ -70,10 +70,10 @@ func newServer(handler http.Handler, logger *slog.Logger, headerTimeout time.Dur
 	}
 }
 
-func serve(ctx context.Context, server *http.Server, listener net.Listener, logger *slog.Logger, upstream string) error {
+func serve(ctx context.Context, server *http.Server, listener net.Listener, logger *slog.Logger, cfg config.Gateway) error {
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("gateway listening", "addr", listener.Addr().String(), "upstream", upstream)
+		logger.Info("gateway listening", "addr", listener.Addr().String(), "routes", cfg.Routes.Len(), "config", cfg.ConfigPath)
 		errCh <- server.Serve(listener)
 	}()
 

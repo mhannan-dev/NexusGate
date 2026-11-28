@@ -1,16 +1,16 @@
 # NexusGate gateway
 
-The data plane: a reverse proxy written with the Go standard library only. This version (v0.1.0) forwards requests under `/proxy/` to a single upstream on the same machine.
+The data plane: a reverse proxy written with the Go standard library only. It reads a JSON route file at startup and sends each request to the upstream of the route that matches its host, path and method.
 
 ## Scope and limits
 
-The gateway listens only on `127.0.0.1:8080`. It has no authentication yet, so it must not be reachable from other machines; a later version adds authentication and an explicit bind policy.
+The gateway has no authentication yet. Keep it on loopback (the default `127.0.0.1:8080`) or, inside a container, publish its port only on the host's loopback.
 
 | Behavior | Value |
 |---|---|
-| Route | `/proxy/<path>` is sent to the upstream as `/<path>` with the same method and query |
-| Other paths | `404`, upstream not contacted |
-| `.` or `..` path segments (also percent-encoded) | `400`, upstream not contacted |
+| Matching | Host (or any host), path prefix on a segment boundary, method (or any method); longest prefix wins, then higher priority |
+| No matching route, or method not allowed | `404`, no upstream contacted |
+| `.` or `..` path segments (also percent-encoded) | `400`, checked before matching, no upstream contacted |
 | Request body limit | 1 MiB, otherwise `413`, upstream not contacted |
 | Client sending headers | 5 s, otherwise the connection is closed |
 | Client sending the body | 30 s, otherwise `408` |
@@ -20,13 +20,56 @@ The gateway listens only on `127.0.0.1:8080`. It has no authentication yet, so i
 | Redirects from the upstream | Returned to the client, never followed |
 | Hop-by-hop headers, `Forwarded`, `X-Forwarded-*` | Not passed upstream |
 
+The scheme, host and port of every forwarded request come from the route file, never from the request.
+
 ## Configuration
 
 | Variable | Rules |
 |---|---|
-| `NEXUSGATE_UPSTREAM_URL` | Required. An `http` URL with a numeric loopback IP (`127.0.0.0/8` or `[::1]`) and a port, for example `http://127.0.0.1:9000`. Hostnames such as `localhost`, other IP addresses, `https`, paths, queries, fragments and user information are rejected at startup. |
+| `NEXUSGATE_CONFIG` | Required. Path of the JSON route file described below. |
+| `NEXUSGATE_LISTEN_ADDR` | Optional, default `127.0.0.1:8080`. `host:port` with a numeric port, for example `0.0.0.0:8080` inside a container. |
 
-The gateway exits with a clear error and a non-zero exit code when the variable is missing or invalid.
+The gateway exits with a non-zero code and an error naming the variable, file, route and field when anything is missing or invalid. Routes are read once at startup; restart the gateway to change them.
+
+### Route file
+
+```json
+{
+  "routes": [
+    {
+      "id": "orders",
+      "host": "api.shop.test",
+      "path_prefix": "/orders",
+      "methods": ["GET", "POST"],
+      "priority": 10,
+      "strip_prefix": true,
+      "upstream": "http://orders:9001"
+    }
+  ]
+}
+```
+
+| Field | Required | Rules |
+|---|---|---|
+| `id` | Yes | Unique; up to 64 letters, digits, `.`, `_` or `-` |
+| `host` | No | Lower-case host name without scheme or port. Empty matches any host; a route with a host is tried before routes without one. |
+| `path_prefix` | Yes | Starts with `/`, no trailing `/` (except `/` itself), no empty, `.` or `..` segments, no characters that need escaping. `/orders` matches `/orders` and `/orders/42`, not `/ordersheet`. |
+| `methods` | No | Upper-case method names. Empty allows every method. |
+| `priority` | No | Integer, default 0. Breaks ties between routes with the same prefix; higher wins. |
+| `strip_prefix` | No | When `true`, `/orders/42?full=1` is sent as `/42?full=1`, and `/orders` as `/`. |
+| `upstream` | Yes | `http://host:port` with an explicit port and nothing else (no path, query, fragment or user information). The host may be an IP address or a name such as a container name. |
+
+Unknown fields, trailing data and an empty route list are rejected. Two routes with the same host, prefix and priority whose methods overlap are rejected as ambiguous.
+
+### Moving from v0.1.0
+
+v0.1.0 read a single upstream from `NEXUSGATE_UPSTREAM_URL`, which is no longer used. This one-route file gives the same forwarding:
+
+```json
+{"routes":[{"id":"proxy","path_prefix":"/proxy","strip_prefix":true,"upstream":"http://127.0.0.1:9000"}]}
+```
+
+One difference: `/proxy` without a trailing slash now reaches the upstream as `/` instead of returning `404`.
 
 ## Run it
 
@@ -34,12 +77,12 @@ From the repository root:
 
 ```bash
 # Bash
-NEXUSGATE_UPSTREAM_URL=http://127.0.0.1:9000 go run ./services/gateway/cmd/gateway
+NEXUSGATE_CONFIG=services/gateway/routes.example.json go run ./services/gateway/cmd/gateway
 ```
 
 ```powershell
 # PowerShell
-$env:NEXUSGATE_UPSTREAM_URL = 'http://127.0.0.1:9000'
+$env:NEXUSGATE_CONFIG = 'services/gateway/routes.example.json'
 go run ./services/gateway/cmd/gateway
 ```
 
@@ -47,24 +90,29 @@ Use `127.0.0.1` rather than `localhost` when calling the gateway: `localhost` ma
 
 ## Smoke test
 
-Start a throwaway upstream in one terminal. Python's built-in server lists the current directory:
+[`routes.example.json`](routes.example.json) sends `/svc/...` to an upstream on port 9001, `GET` and `HEAD` under `/apps/...` to one on port 9002, and every request with `Host: apps.test` to port 9002 as well. Start two throwaway upstreams from the repository root, each in its own terminal. Python's built-in server lists a directory, so each upstream shows different content:
 
 ```bash
-python -m http.server 9000 --bind 127.0.0.1
+python -m http.server 9001 --bind 127.0.0.1 --directory services
+python -m http.server 9002 --bind 127.0.0.1 --directory apps
 ```
 
-Start the gateway in a second terminal (see "Run it"), then in a third terminal:
+Start the gateway in a third terminal (see "Run it"), then in a fourth:
 
 ```bash
-curl -i http://127.0.0.1:8080/proxy/                         # 200, the upstream's directory listing
-curl -i http://127.0.0.1:8080/admin                          # 404, outside /proxy/
-curl -i --path-as-is http://127.0.0.1:8080/proxy/a/../b      # 400, dot segment
-head -c 2000000 /dev/zero > big.bin                          # a 2 MB test file
-curl -i --data-binary @big.bin http://127.0.0.1:8080/proxy/upload   # 413, body over 1 MiB
+curl -i http://127.0.0.1:8080/svc/                          # 200, lists ai-service/, control-plane/, gateway/ (port 9001)
+curl -i http://127.0.0.1:8080/apps/                         # 200, lists dashboard/ (port 9002)
+curl -i -H "Host: apps.test" http://127.0.0.1:8080/         # 200, lists dashboard/ through the host route
+curl -i http://127.0.0.1:8080/                              # 404, no route for / on other hosts
+curl -i -X DELETE http://127.0.0.1:8080/apps/               # 404, the apps route allows only GET and HEAD
+curl -i http://127.0.0.1:8080/svcx                          # 404, /svc matches on a segment boundary only
+curl -i --path-as-is http://127.0.0.1:8080/svc/a/../b       # 400, dot segment
+head -c 2000000 /dev/zero > big.bin                         # a 2 MB test file
+curl -i --data-binary @big.bin http://127.0.0.1:8080/svc/upload   # 413, body over 1 MiB
 rm big.bin
 ```
 
-`--path-as-is` stops curl from removing `..` itself before sending the request. On Windows, run the commands in Git Bash and call `curl.exe` from PowerShell. Stop the upstream and the gateway answers `502`.
+`--path-as-is` stops curl from removing `..` itself before sending the request. On Windows, run the commands in Git Bash, or call `curl.exe` from PowerShell. Stop an upstream and its routes answer `502`.
 
 ## Development
 
@@ -74,6 +122,7 @@ gofmt -l .                       # prints nothing
 go vet ./...
 golangci-lint run ./...
 go test -race -count=1 ./...
+go test -run '^$' -bench BenchmarkRouteLookup -benchmem ./internal/routing   # 0 allocs/op
 ```
 
 The tests start their own upstreams on random ports and use millisecond timeouts, so they need no network access and finish in a few seconds.
@@ -81,5 +130,6 @@ The tests start their own upstreams on random ports and use millisecond timeouts
 | Package | Contents |
 |---|---|
 | `cmd/gateway` | Entry point: loads configuration and runs the HTTP server |
-| `internal/config` | Validation of `NEXUSGATE_UPSTREAM_URL` |
-| `internal/proxy` | The handler: path rules, body limit, forwarding, timeouts and error mapping |
+| `internal/config` | `NEXUSGATE_CONFIG` and `NEXUSGATE_LISTEN_ADDR` |
+| `internal/routing` | Route file loading, validation, and the immutable route table used for matching |
+| `internal/proxy` | The handler: path checks, route lookup, body limit, forwarding, timeouts and error mapping |

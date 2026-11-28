@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking.** Gateway: `NEXUSGATE_UPSTREAM_URL` is replaced by `NEXUSGATE_CONFIG`, the path of a JSON route file. A one-route file reproduces v0.1.0 (see `services/gateway/README.md`); the only difference is that `/proxy` without a trailing slash now reaches the upstream as `/` instead of returning `404`.
+
 ### Security
 
 - Require Go 1.27.4, fixing GO-2026-6859 (HTTP/1 server crash through a `MaxBytesReader` race, reachable from the gateway's body limit) and GO-2026-6809 (compromised intermediate certificates).
@@ -16,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Gateway: routing by host, path prefix (segment boundary) and method from a JSON route file, with priority, `strip_prefix`, strict validation (unknown fields, ambiguous routes and invalid upstreams stop startup) and allocation-free lookup. Upstreams may be host names such as container names.
+- Gateway: `NEXUSGATE_LISTEN_ADDR` sets the listener address (default `127.0.0.1:8080`).
 - Control plane: PostgreSQL integration test for migration, seeding and login (testcontainers-go, build tag `integration`), run in CI.
 - `control-plane-auth` spec, from the archived `add-control-plane-password-login` change.
 

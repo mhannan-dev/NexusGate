@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,8 +18,8 @@ func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Disca
 
 func TestRunFailsWithoutUpstream(t *testing.T) {
 	err := run(context.Background(), func(string) string { return "" }, discardLogger(), nil)
-	if err == nil || !strings.Contains(err.Error(), "NEXUSGATE_UPSTREAM_URL") {
-		t.Fatalf("run() error = %v, want a configuration error naming NEXUSGATE_UPSTREAM_URL", err)
+	if err == nil || !strings.Contains(err.Error(), "NEXUSGATE_CONFIG") {
+		t.Fatalf("run() error = %v, want a configuration error naming NEXUSGATE_CONFIG", err)
 	}
 }
 
@@ -64,18 +66,22 @@ func TestRunServesAndShutsDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	addr := listener.Addr().String()
+	routes := filepath.Join(t.TempDir(), "routes.json")
+	if err := os.WriteFile(routes, []byte(`{"routes":[{"id":"orders","path_prefix":"/orders","upstream":"http://127.0.0.1:9000"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	getenv := func(key string) string {
-		if key == "NEXUSGATE_UPSTREAM_URL" {
-			return "http://127.0.0.1:9000"
+		if key == "NEXUSGATE_CONFIG" {
+			return routes
 		}
 		return ""
 	}
 	go func() { done <- run(ctx, getenv, discardLogger(), listener) }()
 
-	// Paths outside /proxy/ are rejected without contacting the upstream.
+	// Paths that match no route are rejected without contacting an upstream.
 	var res *http.Response
 	for range 50 {
 		res, err = http.Get("http://" + addr + "/admin")

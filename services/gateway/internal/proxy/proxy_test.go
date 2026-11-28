@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/rand"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -14,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mhannan-dev/NexusGate/services/gateway/internal/config"
 	"github.com/mhannan-dev/NexusGate/services/gateway/internal/proxy"
+	"github.com/mhannan-dev/NexusGate/services/gateway/internal/routing"
 )
 
 // upstream is a test server that records every request it receives.
@@ -55,16 +56,23 @@ func (u *upstream) calls() []recordedRequest {
 	return append([]recordedRequest(nil), u.requests...)
 }
 
-// newGateway serves the proxy handler in front of upstreamURL. Timeouts default to a generous
-// 10 s so that tests which do not exercise a timeout stay reliable on a busy machine or under the
-// race detector; each timeout test sets its own millisecond value through adjust.
+// newGateway serves the proxy handler in front of upstreamURL with one route: prefix /proxy,
+// stripped, which is the route file that reproduces v0.1.0 (see the gateway README). Timeouts
+// default to a generous 10 s so tests that do not exercise a timeout stay reliable on a busy
+// machine or under the race detector; each timeout test sets its own value through adjust.
 func newGateway(t testing.TB, upstreamURL string, adjust func(*proxy.Options)) string {
 	t.Helper()
-	target, err := config.ParseUpstream(upstreamURL)
+	return newRoutedGateway(t, fmt.Sprintf(`{"routes":[{"id":"proxy","path_prefix":"/proxy","strip_prefix":true,"upstream":%q}]}`, upstreamURL), adjust)
+}
+
+// newRoutedGateway serves the proxy handler with the given route file contents.
+func newRoutedGateway(t testing.TB, routesJSON string, adjust func(*proxy.Options)) string {
+	t.Helper()
+	table, err := routing.Parse(strings.NewReader(routesJSON))
 	if err != nil {
-		t.Fatalf("parse upstream: %v", err)
+		t.Fatalf("parse routes: %v", err)
 	}
-	opts := proxy.DefaultOptions(target, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	opts := proxy.DefaultOptions(table, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	opts.ClientBodyTimeout = 10 * time.Second
 	opts.UpstreamDialTimeout = 10 * time.Second
 	opts.UpstreamHeaderTimeout = 10 * time.Second
@@ -163,7 +171,9 @@ func TestRejectsPathsOutsideProxyRoute(t *testing.T) {
 	up := newUpstream(t, nil)
 	gw := newGateway(t, up.URL, nil)
 
-	for _, path := range []string{"/admin", "/proxy", "/proxyx/items", "/"} {
+	// "/proxy" itself now matches the route (prefix is the whole path) and is forwarded as "/".
+	// See TestPrefixIsTheWholePath.
+	for _, path := range []string{"/admin", "/proxyx/items", "/"} {
 		if res := rawRequest(t, gw, "GET", path); res.StatusCode != http.StatusNotFound {
 			t.Errorf("GET %s: status %d, want 404", path, res.StatusCode)
 		}
@@ -519,4 +529,122 @@ func TestIdleStreamIsTerminated(t *testing.T) {
 		t.Fatal("idle stream was not terminated")
 	}
 	_ = res.Body.Close()
+}
+
+// --- add-gateway-route-config: routing through the proxy ---------------------------------------
+
+func TestRoutesToUpstreamsByPrefixAndHost(t *testing.T) {
+	orders := newUpstream(t, nil)
+	catalog := newUpstream(t, nil)
+	partner := newUpstream(t, nil)
+	gw := newRoutedGateway(t, fmt.Sprintf(`{"routes":[
+		{"id":"orders","path_prefix":"/orders","strip_prefix":true,"upstream":%q},
+		{"id":"catalog","path_prefix":"/catalog","upstream":%q},
+		{"id":"partner","host":"partner.shop.test","path_prefix":"/orders","upstream":%q}]}`,
+		orders.URL, catalog.URL, partner.URL), nil)
+
+	rawRequest(t, gw, "GET", "/orders/42?full=1")
+	rawRequest(t, gw, "GET", "/catalog/shoes")
+
+	if c := orders.calls(); len(c) != 1 || c[0].requestURI != "/42?full=1" {
+		t.Fatalf("orders upstream received %+v, want GET /42?full=1 (prefix stripped)", c)
+	}
+	if c := catalog.calls(); len(c) != 1 || c[0].requestURI != "/catalog/shoes" {
+		t.Fatalf("catalog upstream received %+v, want /catalog/shoes (prefix kept)", c)
+	}
+
+	req, _ := http.NewRequest(http.MethodGet, gw+"/orders/7", nil)
+	req.Host = "partner.shop.test"
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if c := partner.calls(); len(c) != 1 || c[0].requestURI != "/orders/7" {
+		t.Fatalf("partner upstream received %+v, want the host-specific route", c)
+	}
+	if n := len(orders.calls()); n != 1 {
+		t.Fatalf("orders upstream received %d requests, want 1 (partner traffic must not reach it)", n)
+	}
+	if want := strings.TrimPrefix(partner.URL, "http://"); partner.calls()[0].host != want {
+		t.Fatalf("partner upstream saw Host %q, want %q", partner.calls()[0].host, want)
+	}
+}
+
+func TestPrefixIsTheWholePath(t *testing.T) {
+	up := newUpstream(t, nil)
+	gw := newGateway(t, up.URL, nil)
+
+	rawRequest(t, gw, "GET", "/proxy")
+	if c := up.calls(); len(c) != 1 || c[0].requestURI != "/" {
+		t.Fatalf("upstream received %+v, want GET /", c)
+	}
+}
+
+func TestUnmatchedRequestsReturn404(t *testing.T) {
+	up := newUpstream(t, nil)
+	gw := newRoutedGateway(t, fmt.Sprintf(`{"routes":[
+		{"id":"read","path_prefix":"/orders","methods":["GET"],"upstream":%q}]}`, up.URL), nil)
+
+	for _, req := range []struct{ method, path string }{{"GET", "/payments"}, {"DELETE", "/orders/1"}, {"GET", "/ordersx"}} {
+		if res := rawRequest(t, gw, req.method, req.path); res.StatusCode != http.StatusNotFound {
+			t.Errorf("%s %s: status %d, want 404", req.method, req.path, res.StatusCode)
+		}
+	}
+	if n := len(up.calls()); n != 0 {
+		t.Fatalf("upstream received %d requests, want 0", n)
+	}
+}
+
+func TestDotSegmentsRejectedBeforeRouting(t *testing.T) {
+	up := newUpstream(t, nil)
+	gw := newRoutedGateway(t, fmt.Sprintf(`{"routes":[
+		{"id":"public","path_prefix":"/public","upstream":%q}]}`, up.URL), nil)
+
+	// Without the early check, /public/../admin could look like it belongs to /public.
+	for _, path := range []string{"/public/../admin", "/public/%2e%2e/admin", "/orders/./b"} {
+		if res := rawRequest(t, gw, "GET", path); res.StatusCode != http.StatusBadRequest {
+			t.Errorf("GET %s: status %d, want 400", path, res.StatusCode)
+		}
+	}
+	if n := len(up.calls()); n != 0 {
+		t.Fatalf("upstream received %d requests, want 0", n)
+	}
+}
+
+func TestRouteAvailableToWrappingHandlers(t *testing.T) {
+	up := newUpstream(t, nil)
+	table, err := routing.Parse(strings.NewReader(fmt.Sprintf(`{"routes":[{"id":"orders","path_prefix":"/orders","upstream":%q}]}`, up.URL)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := proxy.DefaultOptions(table, nil)
+	// The client can receive the response before the wrapper's code after ServeHTTP runs, so
+	// the wrapper reports what it saw over a channel.
+	seen := make(chan string, 1)
+	inner := proxy.New(opts)
+	wrapped := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inner.ServeHTTP(w, r)
+		id := ""
+		if route := inner.Route(r); route != nil {
+			id = route.ID
+		}
+		seen <- id
+	})
+	gw := httptest.NewServer(wrapped)
+	defer gw.Close()
+
+	res, err := http.Get(gw.URL + "/orders/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	select {
+	case id := <-seen:
+		if id != "orders" {
+			t.Fatalf("wrapping handler saw route %q, want orders", id)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("wrapping handler did not finish")
+	}
 }

@@ -14,15 +14,14 @@ import (
 	"os"
 	"strings"
 	"time"
-)
 
-// RoutePrefix is the only path prefix the gateway forwards in this version.
-const RoutePrefix = "/proxy/"
+	"github.com/mhannan-dev/NexusGate/services/gateway/internal/routing"
+)
 
 // Options configures the handler. Timeouts are fields so tests can use milliseconds.
 type Options struct {
-	// Upstream is the validated origin (scheme and host) that requests are sent to.
-	Upstream *url.URL
+	// Routes is the validated route table that chooses each request's upstream.
+	Routes *routing.Table
 	// MaxBodyBytes is the largest request body that is forwarded.
 	MaxBodyBytes int64
 	// ClientBodyTimeout bounds how long the client may take to send the request body.
@@ -38,9 +37,9 @@ type Options struct {
 }
 
 // DefaultOptions returns the limits from the http-proxy spec.
-func DefaultOptions(upstream *url.URL, logger *slog.Logger) Options {
+func DefaultOptions(routes *routing.Table, logger *slog.Logger) Options {
 	return Options{
-		Upstream:              upstream,
+		Routes:                routes,
 		MaxBodyBytes:          1 << 20, // 1 MiB
 		ClientBodyTimeout:     30 * time.Second,
 		UpstreamDialTimeout:   5 * time.Second,
@@ -58,7 +57,18 @@ type Handler struct {
 	proxy *httputil.ReverseProxy
 }
 
-type cancelKey struct{}
+type (
+	cancelKey struct{}
+	routeKey  struct{}
+)
+
+// RouteFromContext returns the route chosen for a request inside the proxy pipeline (Rewrite,
+// ModifyResponse and the error handler), or nil. Handlers that wrap this one cannot see that
+// context; they use Handler.Route instead.
+func RouteFromContext(ctx context.Context) *routing.Route {
+	r, _ := ctx.Value(routeKey{}).(*routing.Route)
+	return r
+}
 
 // New returns the gateway handler.
 func New(opts Options) *Handler {
@@ -91,15 +101,18 @@ func New(opts Options) *Handler {
 	return h
 }
 
-// ServeHTTP validates the path and body, then forwards the request to the upstream.
+// ServeHTTP rejects dot segments, chooses a route, validates the body, then forwards the request
+// to the route's upstream.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	escaped := r.URL.EscapedPath()
-	if !strings.HasPrefix(escaped, RoutePrefix) {
-		http.NotFound(w, r)
+	// Dot segments are rejected before matching, so they can never steer a request into a route.
+	if hasDotSegment(escaped) {
+		http.Error(w, "path must not contain . or .. segments", http.StatusBadRequest)
 		return
 	}
-	if hasDotSegment(strings.TrimPrefix(escaped, "/proxy")) {
-		http.Error(w, "path must not contain . or .. segments", http.StatusBadRequest)
+	route := h.Route(r)
+	if route == nil {
+		http.NotFound(w, r)
 		return
 	}
 
@@ -111,7 +124,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// response goes quiet, and nothing else limits the total duration of a response.
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	h.proxy.ServeHTTP(w, r.WithContext(context.WithValue(ctx, cancelKey{}, cancel)))
+	ctx = context.WithValue(ctx, cancelKey{}, cancel)
+	ctx = context.WithValue(ctx, routeKey{}, route)
+	h.proxy.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// Route returns the route ServeHTTP chooses for r, or nil when none matches. Wrapping handlers,
+// such as metrics, use it to label requests; the lookup does not allocate.
+func (h *Handler) Route(r *http.Request) *routing.Route {
+	return h.opts.Routes.Match(r.Host, r.URL.EscapedPath(), r.Method)
 }
 
 // bufferBody reads the request body into memory, enforcing the size limit and the client read
@@ -178,17 +199,18 @@ func hasDotSegment(escapedPath string) bool {
 	return false
 }
 
-// rewrite builds the outbound request. The scheme and host always come from configuration, so
-// request data can only ever become a path or query on the configured upstream. With Rewrite,
+// rewrite builds the outbound request. The scheme and host always come from the matched route, so
+// request data can only ever become a path or query on that route's upstream. With Rewrite,
 // ReverseProxy has already removed hop-by-hop headers and inbound Forwarded / X-Forwarded-*.
 func (h *Handler) rewrite(pr *httputil.ProxyRequest) {
-	rest := strings.TrimPrefix(pr.In.URL.EscapedPath(), "/proxy")
+	route := RouteFromContext(pr.In.Context())
+	rest := route.UpstreamPath(pr.In.URL.EscapedPath())
 	decoded, err := url.PathUnescape(rest)
 	if err != nil {
 		decoded = rest // unreachable: ServeHTTP rejects malformed escapes
 	}
-	pr.Out.URL.Scheme = h.opts.Upstream.Scheme
-	pr.Out.URL.Host = h.opts.Upstream.Host
+	pr.Out.URL.Scheme = route.Upstream.Scheme
+	pr.Out.URL.Host = route.Upstream.Host
 	pr.Out.URL.Path = decoded
 	pr.Out.URL.RawPath = rest
 	pr.Out.URL.RawQuery = pr.In.URL.RawQuery

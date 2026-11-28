@@ -1,0 +1,23 @@
+{
+  "routes": [
+    {
+      "id": "services",
+      "path_prefix": "/svc",
+      "strip_prefix": true,
+      "upstream": "http://127.0.0.1:9001"
+    },
+    {
+      "id": "apps",
+      "path_prefix": "/apps",
+      "strip_prefix": true,
+      "methods": ["GET", "HEAD"],
+      "upstream": "http://127.0.0.1:9002"
+    },
+    {
+      "id": "apps-by-host",
+      "host": "apps.test",
+      "path_prefix": "/",
+      "upstream": "http://127.0.0.1:9002"
+    }
+  ]
+}

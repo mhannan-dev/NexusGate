@@ -48,6 +48,22 @@ func TestLoadServerRejectsWeakSecrets(t *testing.T) {
 	}
 }
 
+func TestLoadServerRequiresLoopbackAddress(t *testing.T) {
+	t.Setenv("NEXUSGATE_JWT_SECRET", "Kq3v9ZtW1mXc0pLr7YbH2sNd8fGj4uEa6iOk5yTwQeRz+/AB")
+	for _, addr := range []string{"127.0.0.1:8081", "127.0.0.2:9000", "[::1]:8081"} {
+		t.Setenv("NEXUSGATE_CP_ADDR", addr)
+		if _, err := LoadServer(); err != nil {
+			t.Errorf("%s rejected: %v", addr, err)
+		}
+	}
+	for _, addr := range []string{"0.0.0.0:8081", ":8081", "192.168.1.10:8081", "localhost:8081", "[::]:8081", "[::ffff:127.0.0.1]:8081", "127.0.0.1"} {
+		t.Setenv("NEXUSGATE_CP_ADDR", addr)
+		if _, err := LoadServer(); err == nil {
+			t.Errorf("%s was accepted, want a loopback-only error", addr)
+		}
+	}
+}
+
 func TestLoadServerDefaultsAndTokenTTL(t *testing.T) {
 	t.Setenv("NEXUSGATE_JWT_SECRET", "Kq3v9ZtW1mXc0pLr7YbH2sNd8fGj4uEa6iOk5yTwQeRz+/AB")
 	t.Setenv("NEXUSGATE_CP_ADDR", "")

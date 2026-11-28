@@ -28,11 +28,12 @@ type Handler struct {
 	users  UserStore
 	tokens *Tokens
 	log    *slog.Logger
+	checks *checkLimiter
 }
 
 // NewHandler wires the handler's dependencies.
 func NewHandler(users UserStore, tokens *Tokens, log *slog.Logger) *Handler {
-	return &Handler{users: users, tokens: tokens, log: log}
+	return &Handler{users: users, tokens: tokens, log: log, checks: defaultCheckLimiter()}
 }
 
 type loginRequest struct {
@@ -78,23 +79,30 @@ func (h *Handler) Login(c *gin.Context) {
 	email := strings.TrimSpace(req.Email)
 
 	user, err := h.users.GetUserByEmail(c.Request.Context(), email)
-	if err != nil {
-		if !errors.Is(err, pgx.ErrNoRows) {
-			h.log.Error("look up user for login", "error", err)
-			WriteError(c, http.StatusInternalServerError, "internal_error", "Something went wrong. Try again.")
-			return
-		}
-		// Unknown email: spend the same time as a real check so timing does not reveal which emails exist.
-		_, _ = VerifyPassword(req.Password, dummyHash)
-		WriteError(c, http.StatusUnauthorized, "invalid_credentials", "Invalid email or password.")
+	unknownUser := errors.Is(err, pgx.ErrNoRows)
+	if err != nil && !unknownUser {
+		h.log.Error("look up user for login", "error", err)
+		WriteError(c, http.StatusInternalServerError, "internal_error", "Something went wrong. Try again.")
 		return
 	}
 
+	// An unknown email or a user without a password is checked against a dummy hash, so every
+	// failure takes the same time and timing does not reveal which emails exist.
 	hash := dummyHash
-	if user.PasswordHash != nil {
+	if !unknownUser && user.PasswordHash != nil {
 		hash = *user.PasswordHash
 	}
+	if !h.checks.acquire(c.Request.Context()) {
+		c.Header("Retry-After", "1")
+		WriteError(c, http.StatusServiceUnavailable, "busy", "Too many sign-in attempts are being processed. Try again shortly.")
+		return
+	}
 	ok, err := VerifyPassword(req.Password, hash)
+	h.checks.release()
+	if unknownUser {
+		WriteError(c, http.StatusUnauthorized, "invalid_credentials", "Invalid email or password.")
+		return
+	}
 	if err != nil {
 		h.log.Error("verify password", "user_id", user.ID, "error", err)
 		WriteError(c, http.StatusInternalServerError, "internal_error", "Something went wrong. Try again.")

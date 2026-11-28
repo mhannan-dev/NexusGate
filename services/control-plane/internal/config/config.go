@@ -4,6 +4,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"os"
 	"time"
 )
@@ -26,6 +28,20 @@ const MinJWTSecretBytes = 32
 // MinJWTSecretDistinctBytes rejects long but trivially guessable secrets such as "AAAA..." or a
 // repeated placeholder. Any random hex or base64 secret of the minimum length easily exceeds it.
 const MinJWTSecretDistinctBytes = 10
+
+// checkLoopbackAddr requires a numeric loopback host and a port. The management API has no rate
+// limiting or TLS yet, so it must not be reachable from other machines.
+func checkLoopbackAddr(addr string) error {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || port == "" {
+		return fmt.Errorf("NEXUSGATE_CP_ADDR must be host:port, for example 127.0.0.1:8081, got %q", addr)
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil || !ip.IsLoopback() || ip.Is4In6() {
+		return fmt.Errorf("NEXUSGATE_CP_ADDR must use a loopback IP such as 127.0.0.1 or [::1], got %q; the control plane is not ready to be exposed to a network", addr)
+	}
+	return nil
+}
 
 // checkJWTSecret validates the signing secret. Its errors never include the secret itself.
 func checkJWTSecret(secret string) error {
@@ -62,6 +78,9 @@ func LoadServer() (Server, error) {
 	addr := os.Getenv("NEXUSGATE_CP_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8081"
+	}
+	if err := checkLoopbackAddr(addr); err != nil {
+		return Server{}, err
 	}
 
 	ttl := 15 * time.Minute

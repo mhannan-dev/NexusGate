@@ -82,3 +82,21 @@ The system SHALL provide a seed command that creates an admin user from configur
 #### Scenario: Seed is repeatable
 - **WHEN** the seed command runs again for an email that already exists
 - **THEN** no user is changed and no password is printed
+
+### Requirement: Bound concurrent password checks
+The system SHALL limit how many password checks run at once, and SHALL answer a login that cannot get a check slot within a short wait with `503` `busy` and a `Retry-After` header, without checking the password.
+
+#### Scenario: Checks are saturated
+- **WHEN** every password-check slot is in use and a new login waits longer than the limit
+- **THEN** the response is `503` with code `busy` and a `Retry-After` header
+
+#### Scenario: Capacity returns
+- **WHEN** a slot becomes free
+- **THEN** the next login is checked normally
+
+### Requirement: Listen only on loopback
+The system SHALL refuse to start when `NEXUSGATE_CP_ADDR` is not a numeric loopback address with a port.
+
+#### Scenario: Non-loopback address
+- **WHEN** `NEXUSGATE_CP_ADDR` is `0.0.0.0:8081`, `:8081` or a non-loopback IP
+- **THEN** `serve` exits with a configuration error before accepting connections

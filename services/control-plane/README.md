@@ -53,6 +53,7 @@ curl -s http://127.0.0.1:8081/api/v1/auth/login \
 | 400 | Body is not JSON, or email or password is missing or invalid | `invalid_request` |
 | 401 | Unknown email, wrong password, or an account without a password | `invalid_credentials` |
 | 403 | Correct password, but the account is disabled | `account_disabled` |
+| 503 | Too many password checks in progress; retry after `Retry-After` seconds | `busy` |
 
 A successful response:
 
@@ -80,6 +81,8 @@ Returns `{"status":"ok"}` while the process is running.
 - Login returns the same `401` for an unknown email and a wrong password, and checks a dummy hash for unknown emails so that response time does not reveal which emails exist.
 - Access tokens are HS256 JWTs with issuer, audience and expiry checks. Only HS256 is accepted, so `alg: none` and algorithm-switching tokens are rejected.
 - The signing secret (`NEXUSGATE_JWT_SECRET`) must be at least 32 bytes with at least 10 distinct characters, so placeholders such as `AAAA...` are refused at startup. Generate one with `openssl rand -base64 48`.
+- At most one password check per CPU (at least two) runs at once, bounding argon2id memory to about 19 MiB per slot. When every slot stays busy for 5 s, login returns `503` with code `busy` and `Retry-After`.
+- `NEXUSGATE_CP_ADDR` must be a numeric loopback address such as `127.0.0.1:8081`; other addresses are refused at startup.
 - Request bodies are limited to 64 KiB, and request logs contain no bodies or headers.
 - Not yet implemented: login rate limiting, refresh tokens, server-side logout (token revocation) and organization roles.
 

@@ -21,8 +21,10 @@ export function Avatar({ name, size = "sm" }: { name: string; size?: "sm" | "lg"
 const itemClass = "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm text-fg hover:bg-subtle focus:bg-subtle focus:outline-none";
 
 export function UserMenu() {
-  const { profile, org, showToast } = useApp();
+  const { profile, authenticatedUser, org, showToast, clearSession } = useApp();
   const navigate = useNavigate();
+  const name = authenticatedUser?.name ?? profile.name;
+  const email = authenticatedUser?.email ?? profile.email;
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -57,6 +59,7 @@ export function UserMenu() {
 
   const signOut = () => {
     setOpen(false);
+    clearSession();
     navigate("/login");
     showToast("You have signed out. Sign in again to continue.", "info");
   };
@@ -69,22 +72,22 @@ export function UserMenu() {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Account menu for ${profile.name}`}
+        aria-label={`Account menu for ${name}`}
         className="flex items-center gap-1 rounded-full p-0.5 pr-1.5 hover:bg-subtle"
       >
-        <Avatar name={profile.name} />
+        <Avatar name={name} />
         <ChevronDown size={14} className="text-muted" aria-hidden />
       </button>
 
       {open && (
         <div ref={menuRef} role="menu" aria-label="Account" className="absolute right-0 z-50 mt-2 w-64 rounded-xl border border-line bg-surface p-1.5 shadow-lg">
           <div className="flex items-center gap-3 px-2.5 py-2.5">
-            <Avatar name={profile.name} />
+            <Avatar name={name} />
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-fg">{profile.name}</p>
-              <p className="truncate text-xs text-muted">{profile.email}</p>
+              <p className="truncate text-sm font-semibold text-fg">{name}</p>
+              <p className="truncate text-xs text-muted">{email}</p>
               <p className="mt-0.5 text-xs text-muted">
-                {profile.role} · {org}
+                {authenticatedUser ? "Signed in" : profile.role} · {org}
               </p>
             </div>
           </div>

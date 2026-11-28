@@ -75,7 +75,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function Layout() {
-  const { theme, toggleTheme, org, setOrg, drafts } = useApp();
+  const { theme, toggleTheme, org, setOrg, drafts, previewMode } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
 
@@ -117,6 +117,11 @@ export function Layout() {
           <span className="size-1.5 rounded-full bg-good" aria-hidden />
           Local
         </span>
+        {previewMode && (
+          <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800">
+            Preview: mock data
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-1">
           <Button
             variant="ghost"

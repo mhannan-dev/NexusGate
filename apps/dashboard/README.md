@@ -1,6 +1,6 @@
-# NexusGate dashboard (UI prototype)
+# NexusGate dashboard
 
-A clickable prototype of the NexusGate management dashboard, built to review the UI and UX before the control plane exists. All data is mocked in `src/data/mock.ts`. Nothing is sent to a server, and changes are lost on reload.
+The NexusGate management dashboard. Login uses the control-plane API; the management screens still use mocked data from `src/data/mock.ts`, and their changes are lost on reload.
 
 Stack: React, TypeScript, Vite, Tailwind CSS, React Router, Recharts and lucide-react icons.
 
@@ -8,11 +8,20 @@ Stack: React, TypeScript, Vite, Tailwind CSS, React Router, Recharts and lucide-
 
 ```bash
 cd apps/dashboard
-npm install
+npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:3000.
+Open http://127.0.0.1:3000. The sign-in page is at `/login`; the dashboard preview is available without the control plane through the "Open dashboard preview" link.
+
+The Vite development server proxies `/api` requests to `http://127.0.0.1:8081` by default. Override the target with `NEXUSGATE_CONTROL_PLANE_URL`, for example in PowerShell before starting Vite:
+
+```powershell
+$env:NEXUSGATE_CONTROL_PLANE_URL = "http://127.0.0.1:8081"
+npm run dev
+```
+
+Successful sign-in calls `POST /api/v1/auth/login` and `GET /api/v1/auth/me`. The access token is kept in memory only; refreshing the page signs the user out. The login form does not persist credentials or tokens.
 
 `npm run build` type-checks and builds to `dist/`.
 

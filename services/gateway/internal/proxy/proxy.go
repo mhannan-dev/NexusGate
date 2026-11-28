@@ -125,7 +125,15 @@ func (h *Handler) bufferBody(w http.ResponseWriter, r *http.Request) bool {
 
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(time.Now().Add(h.opts.ClientBodyTimeout))
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.opts.MaxBodyBytes))
+	// When the client declares a length (already checked against the limit), allocate the whole
+	// buffer once instead of letting it grow and copy repeatedly. The extra MinRead bytes let
+	// ReadFrom detect the end of the body without one last reallocation.
+	var buf bytes.Buffer
+	if r.ContentLength > 0 {
+		buf.Grow(int(r.ContentLength) + bytes.MinRead)
+	}
+	_, err := buf.ReadFrom(http.MaxBytesReader(w, r.Body, h.opts.MaxBodyBytes))
+	body := buf.Bytes()
 	if err != nil {
 		// Keep the expired deadline: after the handler returns, the server tries to drain the
 		// unread body before replying, and clearing the deadline would make it wait forever for a

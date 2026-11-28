@@ -58,7 +58,7 @@ func (u *upstream) calls() []recordedRequest {
 // newGateway serves the proxy handler in front of upstreamURL. Timeouts default to a generous
 // 10 s so that tests which do not exercise a timeout stay reliable on a busy machine or under the
 // race detector; each timeout test sets its own millisecond value through adjust.
-func newGateway(t *testing.T, upstreamURL string, adjust func(*proxy.Options)) string {
+func newGateway(t testing.TB, upstreamURL string, adjust func(*proxy.Options)) string {
 	t.Helper()
 	target, err := config.ParseUpstream(upstreamURL)
 	if err != nil {

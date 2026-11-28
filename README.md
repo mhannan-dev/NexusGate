@@ -49,7 +49,7 @@ The control plane provides `POST /api/v1/auth/login` and `GET /api/v1/auth/me`, 
 ```powershell
 docker compose up -d postgres
 cd services/control-plane
-$env:NEXUSGATE_DATABASE_URL = 'postgres://nexusgate:nexusgate@127.0.0.1:5432/nexusgate?sslmode=disable'
+$env:NEXUSGATE_DATABASE_URL = 'postgres://nexusgate:nexusgate@127.0.0.1:55432/nexusgate?sslmode=disable'
 $env:NEXUSGATE_JWT_SECRET = '<at least 32 random characters>'
 go run ./cmd/control-plane migrate
 go run ./cmd/control-plane seed     # prints a generated admin password once

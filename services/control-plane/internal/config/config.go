@@ -27,7 +27,7 @@ const MinJWTSecretBytes = 32
 func LoadDatabase() (Database, error) {
 	url := os.Getenv("NEXUSGATE_DATABASE_URL")
 	if url == "" {
-		return Database{}, errors.New("NEXUSGATE_DATABASE_URL is required, for example postgres://nexusgate:nexusgate@127.0.0.1:5432/nexusgate?sslmode=disable")
+		return Database{}, errors.New("NEXUSGATE_DATABASE_URL is required, for example postgres://nexusgate:nexusgate@127.0.0.1:55432/nexusgate?sslmode=disable")
 	}
 	return Database{URL: url}, nil
 }

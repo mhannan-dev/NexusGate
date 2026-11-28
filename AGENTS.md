@@ -27,6 +27,38 @@ Stay inside the directory your task names. Do not edit another area to make your
 
 Changes to `NexusGate.md`, `openspec/config.yaml`, `.github/workflows/`, `go.work` and root files need explicit human approval.
 
+## Working in parallel
+
+Several agents may work on this machine at the same time. Cloud agents (Codex cloud tasks, the Copilot coding agent) run in their own sandboxes and do not share this machine's files, ports or Docker. Local agents (Claude Code, OpenCode, Codex CLI) do, so each one follows these rules.
+
+**One git worktree per agent.** Never run two agents in the same folder. Create a separate working copy per task:
+
+```bash
+git worktree add ../NexusGate-<agent> -b <branch> main
+# when the branch is merged:
+git worktree remove ../NexusGate-<agent>
+```
+
+**One Docker Compose project and port set per agent.** The project name prefixes container and volume names, so each agent gets its own database. Set these in the worktree's `.env` (Compose reads it) and use the matching database URL:
+
+| Agent | `COMPOSE_PROJECT_NAME` | `NEXUSGATE_POSTGRES_PORT` | `NEXUSGATE_CP_ADDR` |
+|---|---|---|---|
+| Claude Code | `nexusgate-claude` | `55432` | `127.0.0.1:8081` |
+| OpenCode | `nexusgate-opencode` | `55442` | `127.0.0.1:8091` |
+| Codex CLI | `nexusgate-codex` | `55452` | `127.0.0.1:8101` |
+
+**Tests never use fixed ports or shared databases.** Go tests listen on `127.0.0.1:0` (`httptest`), and database integration tests start their own PostgreSQL with testcontainers. Only manual runs use the ports above.
+
+**The gateway's listen address is fixed at `127.0.0.1:8080`** by the current spec, so only one agent can run the gateway binary manually at a time. Other agents verify gateway behavior through tests. Always call `127.0.0.1:8080`, not `localhost:8080`: on this machine another project's container publishes port 8080 on all interfaces, and `localhost` may resolve to it.
+
+**Leave other Docker projects alone.** This machine runs containers for other projects (for example `agroecofarm` and `paycore`). Only start, stop or remove containers and volumes of your own Compose project:
+
+```bash
+docker compose -p nexusgate-<agent> down        # your own project only
+```
+
+Never run `docker compose down -v` without `-p`, `docker system prune`, `docker volume prune`, or commands that stop all containers.
+
 ## Hard rules
 
 - The NexusGate core (`services/`, `apps/`) has no PHP dependencies. PHP is allowed only in `examples/`.

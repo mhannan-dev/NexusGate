@@ -20,11 +20,11 @@ The management API for NexusGate, written in Go with Gin, pgx, sqlc and goose. I
 Requirements: Go 1.27+, and Docker for PostgreSQL.
 
 ```bash
-# From the repository root: start PostgreSQL (bound to 127.0.0.1:5432)
+# From the repository root: start PostgreSQL (bound to 127.0.0.1:55432)
 docker compose up -d postgres
 
 # Settings (see .env.example for all of them)
-export NEXUSGATE_DATABASE_URL='postgres://nexusgate:nexusgate@127.0.0.1:5432/nexusgate?sslmode=disable'
+export NEXUSGATE_DATABASE_URL='postgres://nexusgate:nexusgate@127.0.0.1:55432/nexusgate?sslmode=disable'
 export NEXUSGATE_JWT_SECRET="$(openssl rand -base64 48)"
 
 cd services/control-plane

@@ -1,5 +1,11 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Store text files with LF and check them out with LF on every OS, so gofmt, linters and
+# shell scripts behave the same on Windows and Linux, whatever core.autocrlf says.
+* text=auto eol=lf
+
+# Windows scripts need CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
 
 # Demo applications are upstreams, not part of NexusGate. Keep them out of
 # GitHub's language statistics so the repository reports its core languages.

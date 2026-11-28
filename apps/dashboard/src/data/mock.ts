@@ -1,5 +1,5 @@
 // Mock data for the UI prototype. Shapes follow the data model in NexusGate.md;
-// nothing here is fetched from a real control plane.
+// nothing here is fetched from the real management backend.
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type Health = "healthy" | "degraded" | "unhealthy";

@@ -2,14 +2,14 @@
 
 NexusGate is an early-stage, self-hosted API gateway project. Its goal is to provide one entry point for API services, with routing, traffic controls, configuration management, and observability.
 
-> **Project status:** v0.1.0 is the first release: a loopback-only Go reverse proxy. The control plane has its first feature, a password login API. The React dashboard is a UI prototype backed by mock data and is not connected to the control plane yet.
+> **Project status:** v0.1.0 is the first release: a loopback-only Go reverse proxy. The management backend has its first feature, a password login API. The React dashboard is a UI prototype backed by mock data and is not connected to the management backend yet.
 
 ## Repository layout
 
 | Path | Contents | Status |
 |---|---|---|
-| [`services/gateway`](services/gateway/) | Go gateway (data plane), standard library only | v0.1.0: single-upstream reverse proxy |
-| [`services/control-plane`](services/control-plane/) | Go control plane: Gin, PostgreSQL, sqlc, goose | Login API |
+| [`services/gateway`](services/gateway/) | Go traffic gateway, standard library only | v0.1.0: single-upstream reverse proxy |
+| [`services/control-plane`](services/control-plane/) | Go management backend: Gin, PostgreSQL, sqlc, goose | Login API |
 | [`services/ai-service`](services/ai-service/) | Python/FastAPI AI gateway | Planned (v1.x) |
 | [`apps/dashboard`](apps/dashboard/) | React management dashboard | UI prototype with mock data |
 | [`examples/`](examples/) | Demo upstreams that run behind the gateway: GateMart (Laravel marketplace) and fault-api | Planned |
@@ -100,7 +100,7 @@ The build output is written to `apps/dashboard/dist/`.
 
 ### Control-plane login API
 
-The control plane provides `POST /api/v1/auth/login` and `GET /api/v1/auth/me`, backed by PostgreSQL. It needs Go 1.27+ and Docker for the database:
+The management backend provides `POST /api/v1/auth/login` and `GET /api/v1/auth/me`, backed by PostgreSQL. It needs Go 1.27+ and Docker for the database:
 
 ```powershell
 docker compose up -d postgres
@@ -116,21 +116,21 @@ See [`services/control-plane/README.md`](services/control-plane/README.md) for r
 
 ## Planned architecture
 
-The architecture below describes the project direction. Today only the gateway (routing from a JSON file) and the control plane's login API exist.
+The architecture below describes the project direction. Today only the traffic gateway (routing from a JSON file) and the management backend's login API exist.
 
 ```mermaid
 flowchart LR
     Client[API clients] --> Gateway[Go gateway]
-    Gateway --> Upstream[Upstream APIs]
-    Dashboard[React dashboard] --> Control[Go control plane]
+    Gateway[Go traffic gateway] --> Upstream[Upstream APIs]
+    Dashboard[React dashboard] --> Control[Go management backend]
     Control --> Postgres[(PostgreSQL)]
     Control --> NATS[NATS JetStream]
     NATS --> Gateway
     Gateway --> Redis[(Redis)]
 ```
 
-- **Gateway / data plane:** Go standard library HTTP proxy for routing and request handling.
-- **Control plane:** Go, Gin, PostgreSQL, and sqlc for managing tenants, routes, keys, and gateway configuration.
+- **Traffic gateway:** Go standard library HTTP proxy for routing and request handling.
+- **Management backend:** Go, Gin, PostgreSQL, and sqlc for managing tenants, routes, keys, and gateway configuration.
 - **Planned extensions:** Redis-backed rate limits, NATS-based configuration distribution, OpenTelemetry, and later Python/FastAPI AI and MCP gateway capabilities.
 
 The broader vision, proposed data model, security requirements, and roadmap are in [`NexusGate.md`](NexusGate.md).
@@ -307,7 +307,7 @@ Control-plane password login was built ahead of v0.3.0.
 |---|---|---|
 | v0.1.0 | Go HTTP proxy: one loopback upstream, request limits, timeouts, and tests | Released |
 | v0.2.0 | Health and metrics endpoints, multi-route configuration, Docker, demo upstreams (GateMart, fault-api) | Planned |
-| v0.3.0 | Control plane with PostgreSQL, route management, and API keys | Login done; rest planned |
+| v0.3.0 | Management backend with PostgreSQL, route management, and API keys | Login done; rest planned |
 | v0.4.0 | Versioned configuration distribution over NATS | Planned |
 | v0.5.0 | Authentication and Redis-backed rate limiting | Planned |
 | v0.6.0 | Load balancing and resilience features | Planned |

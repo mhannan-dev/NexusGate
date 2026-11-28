@@ -38,7 +38,7 @@ export function Login() {
         <div className="relative my-auto max-w-xl py-20">
           <span className="inline-flex items-center gap-2 rounded-full border border-blue-300/20 bg-blue-300/10 px-3 py-1.5 text-xs font-medium tracking-wide text-blue-100">
             <span className="size-1.5 rounded-full bg-emerald-400" />
-            API GATEWAY CONTROL PLANE
+            API GATEWAY MANAGEMENT BACKEND
           </span>
           <h1 className="mt-8 text-4xl leading-tight font-semibold tracking-tight xl:text-5xl">
             Your APIs,

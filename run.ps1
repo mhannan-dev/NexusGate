@@ -193,6 +193,23 @@ function Wait-DevelopmentReady([string]$Uri, [string]$Name) {
     throw "$Name did not become ready within 30 seconds. See this run's logs."
 }
 
+function New-DevelopmentViteConfig([string]$DashboardDirectory, [string]$RunDirectory) {
+    $baseConfig = (Join-Path $DashboardDirectory 'vite.config.ts').Replace('\', '/') | ConvertTo-Json -Compress
+    $cacheDirectory = (Join-Path $RunDirectory 'vite-cache').Replace('\', '/') | ConvertTo-Json -Compress
+    $configPath = Join-Path $RunDirectory 'vite.config.mjs'
+    # Vite stores its command lock under cacheDir. Each run gets both its own
+    # optimizer cache and lock without disabling another server's lock checks.
+    $source = @"
+import original from $baseConfig;
+export default async function runnerConfig(env) {
+  const config = typeof original === "function" ? await original(env) : await original;
+  return { ...config, cacheDir: $cacheDirectory };
+}
+"@
+    [IO.File]::WriteAllText($configPath, $source)
+    return $configPath
+}
+
 function Invoke-DevelopmentStack {
     Import-DevelopmentEnvironment $EnvFile
     if (-not $script:dashboardPortWasSpecified) {
@@ -281,7 +298,8 @@ function Invoke-DevelopmentStack {
     Start-DevelopmentProcess 'management-api' $apiBinary @('serve') $apiDirectory $runDirectory
     Wait-DevelopmentReady "http://$apiAddress/health/live" 'Management API'
     Start-DevelopmentProcess 'gateway' $gatewayBinary @() $gatewayDirectory $runDirectory
-    Start-DevelopmentProcess 'dashboard' (Get-Command node -CommandType Application).Source @(('"{0}"' -f $viteEntry), '--host', '127.0.0.1', '--port', [string]$DashboardPort, '--strictPort') $dashboardDirectory $runDirectory
+    $viteConfig = New-DevelopmentViteConfig $dashboardDirectory $runDirectory
+    Start-DevelopmentProcess 'dashboard' (Get-Command node -CommandType Application).Source @(('"{0}"' -f $viteEntry), '--config', ('"{0}"' -f $viteConfig), '--host', '127.0.0.1', '--port', [string]$DashboardPort, '--strictPort') $dashboardDirectory $runDirectory
     Wait-DevelopmentReady "http://127.0.0.1:$DashboardPort/" 'Dashboard'
     Write-Host "Gateway: http://$gatewayAddress | API: http://$apiAddress | Dashboard: http://127.0.0.1:$DashboardPort"
     Write-Host "Press Ctrl+C to stop this run's servers. PostgreSQL project '$project' will stay running."

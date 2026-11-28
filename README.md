@@ -24,6 +24,8 @@ The NexusGate core has no PHP dependencies. Demo applications in `examples/` may
 
 `run.ps1` builds and starts the gateway, management API and Vite dashboard in one
 foreground terminal. Child windows stay hidden and logs are prefixed by service.
+Each run has a private Vite cache and command lock, so another dashboard instance
+on a different port is not disturbed. The project's Vite config is not modified.
 It requires Go, Node/npm and Docker Desktop with the Linux engine running.
 
 ```powershell

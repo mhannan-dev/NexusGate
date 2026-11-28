@@ -49,7 +49,7 @@ git worktree remove ../NexusGate-<agent>
 
 **Tests never use fixed ports or shared databases.** Go tests listen on `127.0.0.1:0` (`httptest`), and database integration tests start their own PostgreSQL with testcontainers. Only manual runs use the ports above.
 
-**The gateway's listen address is fixed at `127.0.0.1:8080`** by the current spec, so only one agent can run the gateway binary manually at a time. Other agents verify gateway behavior through tests. Always call `127.0.0.1:8080`, not `localhost:8080`: on this machine another project's container publishes port 8080 on all interfaces, and `localhost` may resolve to it.
+**The gateway's listen address is fixed at `127.0.0.1:8080`** by the current spec, so only one agent can run the gateway binary manually at a time. Other agents verify gateway behavior through tests. Always call `127.0.0.1:8080`, not `localhost:8080`: `localhost` may resolve to `::1`, where another program can be listening. If the gateway fails with "address already in use", find the owner with `Get-NetTCPConnection -LocalPort 8080` (PowerShell) and do not stop it without asking.
 
 **Leave other Docker projects alone.** This machine runs containers for other projects (for example `agroecofarm` and `paycore`). Only start, stop or remove containers and volumes of your own Compose project:
 

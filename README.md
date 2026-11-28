@@ -71,7 +71,7 @@ See [`services/control-plane/README.md`](services/control-plane/README.md) for r
 
 ## Planned architecture
 
-The architecture below describes the project direction. Today only the gateway (single upstream) and the control plane's login API exist.
+The architecture below describes the project direction. Today only the gateway (routing from a JSON file) and the control plane's login API exist.
 
 ```mermaid
 flowchart LR
@@ -89,6 +89,170 @@ flowchart LR
 - **Planned extensions:** Redis-backed rate limits, NATS-based configuration distribution, OpenTelemetry, and later Python/FastAPI AI and MCP gateway capabilities.
 
 The broader vision, proposed data model, security requirements, and roadmap are in [`NexusGate.md`](NexusGate.md).
+
+## Data model
+
+NexusGate is multi-tenant: one installation serves several client companies, called **organizations**. Each organization has its own users (through memberships), routes, consumers, API keys, policies, audit log and usage. Every tenant-owned table carries `organization_id`, and every control-plane query is scoped by it.
+
+Only `users` exists today (migration `00001_create_users.sql`). The rest is the planned model from [`NexusGate.md`](NexusGate.md) section 6, mostly arriving in v0.3.0.
+
+```mermaid
+erDiagram
+    organizations ||--o{ memberships : "has members"
+    users ||--o{ memberships : "belongs to"
+    organizations ||--o{ services : owns
+    organizations ||--o{ routes : owns
+    organizations ||--o{ consumers : owns
+    organizations ||--o{ policies : owns
+    organizations ||--o{ ai_providers : configures
+    services ||--o{ upstreams : "served by"
+    services ||--o{ routes : "reached through"
+    consumers ||--o{ api_keys : holds
+    routes ||--o{ route_policies : applies
+    policies ||--o{ route_policies : "used in"
+    organizations ||--o{ audit_logs : records
+    users ||--o{ audit_logs : "acts in"
+    organizations ||--o{ ai_usage : "billed for"
+    consumers ||--o{ ai_usage : generates
+    users ||--o{ config_versions : publishes
+
+    organizations {
+        uuid id PK
+        text name
+        text status
+    }
+    users {
+        uuid id PK
+        text email "unique, case-insensitive"
+        text name
+        text password_hash "argon2id, null for SSO-only users"
+        text status "active or disabled"
+        text identity_subject "external identity provider"
+        timestamptz last_login_at
+    }
+    memberships {
+        uuid organization_id FK
+        uuid user_id FK
+        text role "for example owner or viewer, defined in v0.3"
+    }
+    consumers {
+        uuid id PK
+        uuid organization_id FK
+        text name "a vendor script, a mobile app"
+        text status
+    }
+    api_keys {
+        uuid id PK
+        uuid organization_id FK
+        uuid consumer_id FK
+        text name
+        text prefix "shown in the UI"
+        text digest "the key itself is never stored"
+        text scopes
+        timestamptz expires_at
+        timestamptz revoked_at
+    }
+    services {
+        uuid id PK
+        uuid organization_id FK
+        text name
+        text protocol
+    }
+    upstreams {
+        uuid id PK
+        uuid service_id FK
+        text url
+        int weight
+        bool enabled
+    }
+    routes {
+        uuid id PK
+        uuid organization_id FK
+        uuid service_id FK
+        text host "globally unique, domain ownership proven"
+        text path
+        text methods
+        int priority
+        bool strip_prefix
+        int timeout_ms
+        bool enabled
+    }
+    policies {
+        uuid id PK
+        uuid organization_id FK
+        text type "auth, rate_limit, ip_allowlist, cache"
+        jsonb configuration
+        text fail_mode "open or closed"
+    }
+    route_policies {
+        uuid route_id FK
+        uuid policy_id FK
+        int position "execution order"
+    }
+    config_versions {
+        uuid id PK
+        bigint version
+        text checksum
+        jsonb snapshot "immutable once published"
+        uuid created_by FK
+    }
+    outbox_events {
+        uuid id PK
+        text type
+        jsonb payload
+        timestamptz published_at
+    }
+    audit_logs {
+        uuid id PK
+        uuid organization_id FK
+        uuid actor_id FK
+        text action
+        text resource_type
+        uuid resource_id
+        text request_id
+        jsonb before "secrets redacted"
+        jsonb after
+    }
+    ai_providers {
+        uuid id PK
+        uuid organization_id FK
+        text provider
+        text secret_reference "secret stored elsewhere"
+    }
+    ai_usage {
+        text request_id PK "unique, deduplicates redelivered events"
+        uuid organization_id FK
+        uuid consumer_id FK
+        text model
+        int input_tokens
+        int output_tokens
+        numeric estimated_cost
+    }
+```
+
+Every table also has `created_at`, and `updated_at` where rows change. History is never removed by cascade: deleting a consumer or route disables it, and audit logs, usage and published configuration versions stay. `config_versions` and `outbox_events` belong to the installation, not to one organization, because a published snapshot covers every tenant.
+
+### Example: two client companies on one installation
+
+**GateMart** (the Laravel demo marketplace in `examples/gatemart`) and **Acme Labs** (a second demo tenant backed by `examples/fault-api`) share one gateway but see nothing of each other.
+
+| Table | GateMart rows | Acme Labs rows |
+|---|---|---|
+| `organizations` | `GateMart` | `Acme Labs` |
+| `memberships` | `admin@gatemart.test` as `owner` | `ops@acme.test` as `admin` |
+| `services` / `upstreams` | `catalog` → `http://gatemart:8000` | `reports` → `http://fault-api:9100` |
+| `routes` | `api.gatemart.test` `/api/products` (GET), `/api/vendor`, `/api/checkout` (POST) | `api.acme.test` `/reports` |
+| `consumers` | `vendor-rahim-books`, `vendor-tech-hub`, `mobile-app` | `nightly-batch` |
+| `api_keys` | one key per vendor, scope `products:write` | one key, scope `reports:read` |
+| `policies` | 100 req/min per consumer on `/api/vendor`; fail-closed limit on `/api/checkout`; cache on `/api/products` | 10 req/s on `/reports` |
+| `ai_usage` | product descriptions and the shopping assistant, per consumer | none |
+
+What this gives in practice:
+
+- A request with `Host: api.gatemart.test` can only match GateMart's routes, so it can only reach GateMart's upstreams. Hosts are globally unique, and Acme Labs cannot claim `api.gatemart.test`.
+- When `vendor-rahim-books` bulk-uploads products and gets `429`, `vendor-tech-hub` and Acme Labs are unaffected, because limits are counted per consumer.
+- `admin@gatemart.test` signs in to the dashboard and sees only GateMart's routes, keys, audit log and AI costs.
+- Revoking `vendor-tech-hub`'s key sets `revoked_at`; the key stops working, and its audit and usage history remains.
 
 ## Roadmap
 

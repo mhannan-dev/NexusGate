@@ -6,20 +6,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-28
+
+The first release: a loopback-only HTTP reverse proxy, a password login API for the control plane, and a dashboard UI prototype.
+
 ### Added
 
-- Project specification and release roadmap (`NexusGate.md`).
-- OpenSpec change `add-go-http-proxy-mvp`, planning the v0.1.0 loopback-only HTTP proxy.
-- Apache-2.0 license, README, and CI workflow.
-- Repository layout from `NexusGate.md`: Go workspace (`go.work`) with gateway and control-plane modules, AI service project file, and placeholder directories.
-- Dashboard UI prototype (`apps/dashboard`) with mock data: overview charts, routes, services, API keys, policies, configuration publishing, audit log, account settings, toast notifications, and light and dark themes.
-- Control plane: `users` table, argon2id password hashing, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, and `migrate`, `seed` and `serve` commands.
-- `compose.yml` with PostgreSQL bound to 127.0.0.1 (host port 55432, configurable per Compose project), and `.env.example`.
-- AGENTS.md rules for running several agents in parallel: one git worktree, Compose project and port set per agent.
-- OpenSpec project rules in `openspec/config.yaml`, and changes `add-control-plane-password-login` and `add-gatemart-demo`.
-- CI jobs for the control plane (gofmt, sqlc diff, vet, golangci-lint, race tests) and the dashboard build.
+**Gateway** (`services/gateway`, Go standard library only)
 
-### Changed
+- Forwards requests under `/proxy/` to one upstream set in `NEXUSGATE_UPSTREAM_URL`, preserving method, encoded path, query, body and end-to-end headers. The destination always comes from configuration.
+- Accepts only a numeric loopback HTTP upstream with an explicit port, and listens only on `127.0.0.1:8080`.
+- Rejects paths outside `/proxy/` (`404`) and `.` or `..` segments, including percent-encoded ones (`400`), without contacting the upstream.
+- Limits request bodies to 1 MiB (`413`, also for chunked bodies) and slow clients (5 s for headers, 30 s for the body, `408`).
+- Returns `502` when the upstream is unreachable and `504` when it does not send headers within 30 s; cuts off a streamed response that is silent for 30 s.
+- Removes hop-by-hop and `Connection`-listed headers in both directions, does not pass `Forwarded` or `X-Forwarded-*` upstream, relays redirects without following them, and streams responses chunk by chunk.
 
-- Stack rule: the NexusGate core has no PHP dependencies; demo applications in `examples/` may use any stack. Planned demos are GateMart (Laravel marketplace) and fault-api.
-- `examples/` is excluded from GitHub language statistics, and sqlc output is marked as generated.
+**Control plane** (`services/control-plane`)
+
+- `users` table (goose migration) with case-insensitive unique email and argon2id password hashes.
+- `POST /api/v1/auth/login` returning a 15-minute HS256 access token, and `GET /api/v1/auth/me`.
+- `migrate`, `seed` and `serve` commands. The seeder has no default password; it generates one and prints it once when none is configured.
+
+**Dashboard** (`apps/dashboard`)
+
+- UI prototype with mock data: overview charts, routes, services, API keys, policies, configuration publishing, audit log, account settings, toast notifications, and light and dark themes.
+
+**Project**
+
+- Specification and roadmap (`NexusGate.md`), Apache-2.0 license, README and changelog.
+- Go workspace (`go.work`), `compose.yml` with PostgreSQL bound to `127.0.0.1` (port configurable per Compose project), and `.env.example`.
+- OpenSpec project rules, the `http-proxy` spec, and changes for control-plane login and the GateMart demo.
+- CI: OpenSpec validation; gofmt, vet, golangci-lint and race tests for both Go services; sqlc drift check; dashboard build.
+- `AGENTS.md` and task briefs for coding agents, including rules for running several agents in parallel.
+
+### Security
+
+- Login returns the same `401` for an unknown email and a wrong password, with equal response time.
+- Tokens accept only HS256 with the expected issuer, audience and expiry, so `alg: none` tokens are rejected.
+- The control plane refuses a JWT signing secret shorter than 32 bytes or with fewer than 10 distinct characters.
+- Configuration errors never echo a password from the upstream URL or the signing secret.
+
+[Unreleased]: https://github.com/mhannan-dev/NexusGate/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/mhannan-dev/NexusGate/releases/tag/v0.1.0

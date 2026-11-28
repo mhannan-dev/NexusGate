@@ -6,12 +6,11 @@ Each brief is a ready-to-paste prompt for one coding agent. Every brief points t
 
 | Brief | Suggested agent | Directory | Status |
 |---|---|---|---|
-| [gateway-http-proxy-mvp.md](gateway-http-proxy-mvp.md) | Claude Code or Codex (one agent only) | `services/gateway/` | Ready: tasks 2.1–4.2 (1.1–1.3 are done) |
 | [control-plane-login-integration-test.md](control-plane-login-integration-test.md) | Codex | `services/control-plane/` | Ready: task 4.2 |
 | [gatemart-application-setup.md](gatemart-application-setup.md) | OpenCode | `examples/gatemart/` | Ready: tasks 1.1–1.3 |
 | [dashboard-login-api-connection.md](dashboard-login-api-connection.md) | GitHub Copilot | `apps/dashboard/` | Ready: the login API was verified against PostgreSQL |
 
-All four work in separate directories and can run at the same time. Give the gateway tasks to a single agent: they share one package and depend on each other.
+All three work in separate directories and can run at the same time. The gateway v0.1.0 brief was completed and removed; its change is archived under `openspec/changes/archive/`.
 
 ## How to hand a brief to each tool
 

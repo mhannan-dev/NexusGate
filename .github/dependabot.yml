@@ -1,0 +1,14 @@
+# Weekly update pull requests for dependencies. Each one must pass CI before a human merges it.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories: ["/services/gateway", "/services/control-plane"]
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    directory: /apps/dashboard
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

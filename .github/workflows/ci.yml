@@ -143,3 +143,26 @@ jobs:
 
       - name: Type-check and build
         run: npm run build
+
+  vulnerability-scan:
+    name: Vulnerability scan (Go)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [services/gateway, services/control-plane]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache: false
+
+      # Reports only vulnerabilities that the code can actually reach, in dependencies and in the
+      # Go standard library (so an outdated toolchain in go.mod fails the job too).
+      - name: govulncheck
+        working-directory: ${{ matrix.module }}
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          govulncheck ./...

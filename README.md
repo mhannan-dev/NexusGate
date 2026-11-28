@@ -116,7 +116,10 @@ Features are planned as OpenSpec changes containing a proposal, testable require
 |---|---|---|
 | [`add-go-http-proxy-mvp`](openspec/changes/archive/2026-11-28-add-go-http-proxy-mvp/) | Gateway v0.1.0: loopback-only reverse proxy | Archived; spec in [`openspec/specs/http-proxy`](openspec/specs/http-proxy/spec.md) |
 | [`add-control-plane-password-login`](openspec/changes/archive/2026-11-28-add-control-plane-password-login/) | Users table, seeder, login and `me` API | Archived; spec in [`openspec/specs/control-plane-auth`](openspec/specs/control-plane-auth/spec.md) |
-| [`add-gatemart-demo`](openspec/changes/add-gatemart-demo/) | GateMart demo marketplace in `examples/gatemart` | Planned |
+| [`add-gatemart-demo`](openspec/changes/add-gatemart-demo/) | GateMart demo marketplace in `examples/gatemart` | In progress |
+| [`add-gateway-route-config`](openspec/changes/add-gateway-route-config/) | v0.2.0: route table from a JSON file, configurable listener | Planned |
+| [`add-gateway-health-and-metrics`](openspec/changes/add-gateway-health-and-metrics/) | v0.2.0: health endpoints and Prometheus metrics on an admin listener | Planned |
+| [`add-fault-api-and-container-stack`](openspec/changes/add-fault-api-and-container-stack/) | v0.2.0: fault-api demo upstream, Dockerfiles and the Compose stack | Planned |
 
 CI runs OpenSpec validation, the Go checks for each service, and the dashboard build on every push and pull request.
 

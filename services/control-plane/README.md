@@ -92,4 +92,12 @@ Returns `{"status":"ok"}` while the process is running.
 go test -race ./...
 ```
 
-The tests use an in-memory store and do not need PostgreSQL.
+The default tests use an in-memory store and do not need PostgreSQL or Docker.
+
+To run the PostgreSQL integration test as well, start Docker and run:
+
+```bash
+go test -race -tags integration ./...
+```
+
+The integration test starts a disposable `postgres:17-alpine` container with testcontainers-go and a dynamically assigned host port. It runs the embedded migration twice, seeds an admin, and exercises login and `/api/v1/auth/me` through an HTTP test server. It also checks login timestamps, invalid credentials and repeatable seeding. The container is cleaned up after the test; the Compose database is not used.

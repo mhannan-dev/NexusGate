@@ -79,6 +79,7 @@ Returns `{"status":"ok"}` while the process is running.
 - Passwords are hashed with argon2id (m=19 MiB, t=2, p=1, the OWASP minimum). Hashes are never returned by the API.
 - Login returns the same `401` for an unknown email and a wrong password, and checks a dummy hash for unknown emails so that response time does not reveal which emails exist.
 - Access tokens are HS256 JWTs with issuer, audience and expiry checks. Only HS256 is accepted, so `alg: none` and algorithm-switching tokens are rejected.
+- The signing secret (`NEXUSGATE_JWT_SECRET`) must be at least 32 bytes with at least 10 distinct characters, so placeholders such as `AAAA...` are refused at startup. Generate one with `openssl rand -base64 48`.
 - Request bodies are limited to 64 KiB, and request logs contain no bodies or headers.
 - Not yet implemented: login rate limiting, refresh tokens, server-side logout (token revocation) and organization roles.
 

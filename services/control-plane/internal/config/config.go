@@ -23,6 +23,26 @@ type Server struct {
 // MinJWTSecretBytes is the shortest accepted HMAC signing secret.
 const MinJWTSecretBytes = 32
 
+// MinJWTSecretDistinctBytes rejects long but trivially guessable secrets such as "AAAA..." or a
+// repeated placeholder. Any random hex or base64 secret of the minimum length easily exceeds it.
+const MinJWTSecretDistinctBytes = 10
+
+// checkJWTSecret validates the signing secret. Its errors never include the secret itself.
+func checkJWTSecret(secret string) error {
+	const hint = "generate one with: openssl rand -base64 48"
+	if len(secret) < MinJWTSecretBytes {
+		return fmt.Errorf("NEXUSGATE_JWT_SECRET must be at least %d bytes; %s", MinJWTSecretBytes, hint)
+	}
+	distinct := make(map[byte]struct{})
+	for i := 0; i < len(secret); i++ {
+		distinct[secret[i]] = struct{}{}
+	}
+	if len(distinct) < MinJWTSecretDistinctBytes {
+		return fmt.Errorf("NEXUSGATE_JWT_SECRET is too predictable (only %d distinct characters); use a random value, %s", len(distinct), hint)
+	}
+	return nil
+}
+
 // LoadDatabase reads NEXUSGATE_DATABASE_URL.
 func LoadDatabase() (Database, error) {
 	url := os.Getenv("NEXUSGATE_DATABASE_URL")
@@ -35,8 +55,8 @@ func LoadDatabase() (Database, error) {
 // LoadServer reads the API listener, signing secret and token lifetime.
 func LoadServer() (Server, error) {
 	secret := os.Getenv("NEXUSGATE_JWT_SECRET")
-	if len(secret) < MinJWTSecretBytes {
-		return Server{}, fmt.Errorf("NEXUSGATE_JWT_SECRET must be at least %d bytes; generate one with: openssl rand -base64 48", MinJWTSecretBytes)
+	if err := checkJWTSecret(secret); err != nil {
+		return Server{}, err
 	}
 
 	addr := os.Getenv("NEXUSGATE_CP_ADDR")

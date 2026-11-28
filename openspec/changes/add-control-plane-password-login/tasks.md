@@ -18,7 +18,7 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Run `migrate`, `seed` and `serve` against PostgreSQL from `compose.yml`, then log in and call `/api/v1/auth/me` with `curl`. Verify that the responses match the README examples.
+- [x] 4.1 Run `migrate`, `seed` and `serve` against PostgreSQL from `compose.yml`, then log in and call `/api/v1/auth/me` with `curl`. Verify that the responses match the README examples.
 - [ ] 4.2 Add an integration test that runs the migration and the login flow against PostgreSQL (testcontainers-go). Verify that `go test -race ./...` passes with Docker running.
 - [ ] 4.3 Add a control-plane CI job running gofmt, go vet, golangci-lint and `go test -race`. Verify that it passes on GitHub Actions.
 

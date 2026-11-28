@@ -12,7 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Upgrade `quic-go` to v0.59.1 in the control plane (GO-2026-5676).
 - Control plane: at most one argon2id password check per CPU runs at once, so a login burst cannot exhaust memory; excess logins get `503 busy` with `Retry-After`.
 - Control plane: `NEXUSGATE_CP_ADDR` must be a loopback address.
-- CI: `govulncheck` scans both Go modules on every push; Dependabot proposes weekly dependency updates.
+- CI: `govulncheck` scans both Go modules on every push, including test-only dependencies; Dependabot proposes weekly dependency updates.
+
+### Added
+
+- Control plane: PostgreSQL integration test for migration, seeding and login (testcontainers-go, build tag `integration`), run in CI.
+- `control-plane-auth` spec, from the archived `add-control-plane-password-login` change.
 
 ### Changed
 

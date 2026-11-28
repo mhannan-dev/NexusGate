@@ -6,11 +6,10 @@ Each brief is a ready-to-paste prompt for one coding agent. Every brief points t
 
 | Brief | Suggested agent | Directory | Status |
 |---|---|---|---|
-| [control-plane-login-integration-test.md](control-plane-login-integration-test.md) | Codex | `services/control-plane/` | Ready: task 4.2 |
 | [gatemart-application-setup.md](gatemart-application-setup.md) | OpenCode | `examples/gatemart/` | Ready: tasks 1.1–1.3 |
 | [dashboard-login-api-connection.md](dashboard-login-api-connection.md) | GitHub Copilot | `apps/dashboard/` | Ready: the login API was verified against PostgreSQL |
 
-All three work in separate directories and can run at the same time. The gateway v0.1.0 brief was completed and removed; its change is archived under `openspec/changes/archive/`.
+Both work in separate directories and can run at the same time. Completed briefs (gateway v0.1.0, control-plane integration test) were removed; their changes are archived under `openspec/changes/archive/`.
 
 ## How to hand a brief to each tool
 

@@ -115,7 +115,7 @@ Features are planned as OpenSpec changes containing a proposal, testable require
 | Change | Purpose | Status |
 |---|---|---|
 | [`add-go-http-proxy-mvp`](openspec/changes/archive/2026-11-28-add-go-http-proxy-mvp/) | Gateway v0.1.0: loopback-only reverse proxy | Archived; spec in [`openspec/specs/http-proxy`](openspec/specs/http-proxy/spec.md) |
-| [`add-control-plane-password-login`](openspec/changes/add-control-plane-password-login/) | Users table, seeder, login and `me` API | Implemented and verified; integration test pending |
+| [`add-control-plane-password-login`](openspec/changes/archive/2026-11-28-add-control-plane-password-login/) | Users table, seeder, login and `me` API | Archived; spec in [`openspec/specs/control-plane-auth`](openspec/specs/control-plane-auth/spec.md) |
 | [`add-gatemart-demo`](openspec/changes/add-gatemart-demo/) | GateMart demo marketplace in `examples/gatemart` | Planned |
 
 CI runs OpenSpec validation, the Go checks for each service, and the dashboard build on every push and pull request.

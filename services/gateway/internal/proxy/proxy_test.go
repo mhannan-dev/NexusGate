@@ -55,7 +55,9 @@ func (u *upstream) calls() []recordedRequest {
 	return append([]recordedRequest(nil), u.requests...)
 }
 
-// newGateway serves the proxy handler in front of upstreamURL with short test timeouts.
+// newGateway serves the proxy handler in front of upstreamURL. Timeouts default to a generous
+// 10 s so that tests which do not exercise a timeout stay reliable on a busy machine or under the
+// race detector; each timeout test sets its own millisecond value through adjust.
 func newGateway(t *testing.T, upstreamURL string, adjust func(*proxy.Options)) string {
 	t.Helper()
 	target, err := config.ParseUpstream(upstreamURL)
@@ -63,10 +65,10 @@ func newGateway(t *testing.T, upstreamURL string, adjust func(*proxy.Options)) s
 		t.Fatalf("parse upstream: %v", err)
 	}
 	opts := proxy.DefaultOptions(target, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	opts.ClientBodyTimeout = 200 * time.Millisecond
-	opts.UpstreamDialTimeout = 500 * time.Millisecond
-	opts.UpstreamHeaderTimeout = 200 * time.Millisecond
-	opts.UpstreamIdleTimeout = 200 * time.Millisecond
+	opts.ClientBodyTimeout = 10 * time.Second
+	opts.UpstreamDialTimeout = 10 * time.Second
+	opts.UpstreamHeaderTimeout = 10 * time.Second
+	opts.UpstreamIdleTimeout = 10 * time.Second
 	if adjust != nil {
 		adjust(&opts)
 	}
@@ -463,10 +465,10 @@ func TestLongStreamWithRegularChunksCompletes(t *testing.T) {
 		for range 8 {
 			_, _ = io.WriteString(w, "tick\n")
 			_ = rc.Flush()
-			time.Sleep(40 * time.Millisecond) // total ~320 ms, longer than the 150 ms idle timeout
+			time.Sleep(100 * time.Millisecond) // total ~800 ms, longer than the 500 ms idle timeout
 		}
 	})
-	gw := newGateway(t, up.URL, func(o *proxy.Options) { o.UpstreamIdleTimeout = 150 * time.Millisecond })
+	gw := newGateway(t, up.URL, func(o *proxy.Options) { o.UpstreamIdleTimeout = 500 * time.Millisecond })
 
 	res, err := http.Get(gw + "/proxy/stream")
 	if err != nil {

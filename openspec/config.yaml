@@ -1,32 +1,30 @@
 schema: spec-driven
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+# Constraints that apply to every change. Project documentation lives in NexusGate.md.
+context: |
+  Stack rules:
+  - The NexusGate core has no PHP or Laravel dependencies. Core components: the gateway
+    (services/gateway, Go standard library), the control plane (services/control-plane, Go with
+    Gin, pgx, sqlc and goose), the dashboard (apps/dashboard, React and TypeScript) and the later
+    AI service (services/ai-service, Python and FastAPI).
+  - Demo applications live in examples/ and may use any stack. They are upstreams behind the
+    gateway and are never imported by core code. GateMart (examples/gatemart) is a Laravel demo.
+  - Demo applications use seeded, synthetic data only.
+  Naming conventions:
+  - Use clear, descriptive names for all new or renamed files and folders.
+    Avoid vague names and unnecessary abbreviations, follow the conventions
+    of the language/tooling, and update references when a name changes.
+  Security defaults:
+  - Development listeners bind to 127.0.0.1 until a change adds authentication and a bind policy.
+  - Never log credentials, tokens, request bodies or secret values.
+  - Store password and API-key digests, never plain text. Secrets come from environment variables.
+  Environment:
+  - Development happens on Windows (PowerShell and Git Bash) and must also work on Linux CI.
+  - Go 1.27+, Node 22+, PostgreSQL 17 through Docker Compose.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
-
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+rules:
+  tasks:
+    - Each task states how it is verified (a test, a command, or an observable result).
+    - Tests and documentation land in the same task group as the code they cover.
+  design:
+    - Record alternatives considered for each decision.

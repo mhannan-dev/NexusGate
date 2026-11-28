@@ -10,7 +10,12 @@
 
 Build a lightweight, extensible gateway that provides a unified entry point for APIs and AI services. Demonstrate practical networking, concurrency, distributed configuration, resilience, security, observability and cloud deployment. The project is inspired by Kong, Envoy and Apache APISIX, but does not aim for feature parity.
 
-The initial release must run locally on an Intel Core i7, 16 GB RAM and 1 TB SSD. No PHP or Laravel dependencies. Cloud hosting and GPU hardware are optional, not prerequisites.
+The initial release must run locally on an Intel Core i7, 16 GB RAM and 1 TB SSD. Cloud hosting and GPU hardware are optional, not prerequisites.
+
+Stack rules:
+
+- The NexusGate core (gateway, control plane, dashboard and AI service) has no PHP or Laravel dependencies.
+- Demo applications under `examples/` may use any stack. They are upstreams that run behind the gateway, never part of it. The reference demo, GateMart, is a Laravel application (see section 9).
 
 ## 2. Architecture
 
@@ -101,7 +106,7 @@ The control plane owns configuration writes. Commit configuration and an outbox 
 | Entity          | Key fields                                                                      |
 |-----------------|---------------------------------------------------------------------------------|
 | organizations   | id, name, status                                                                |
-| users           | id, identity_subject, status                                                    |
+| users           | id, email, name, password_hash, status, identity_subject, last_login_at         |
 | memberships     | organization_id, user_id, role                                                  |
 | services        | id, organization_id, name, protocol                                             |
 | upstreams       | id, service_id, URL, weight, enabled                                            |
@@ -123,6 +128,8 @@ Use foreign keys, tenant-scoped unique constraints, migrations and appropriate i
 |--------------|-------------------------|------------------------------------|
 | GET          | /health/live            | Process health                     |
 | GET          | /health/ready           | Dependency/configuration readiness |
+| POST         | /api/v1/auth/login      | Dashboard password login (JWT)     |
+| GET          | /api/v1/auth/me         | Current signed-in user             |
 | GET/POST     | /api/v1/organizations   | Organization management            |
 | GET/POST     | /api/v1/services        | Service registry                   |
 | GET/POST     | /api/v1/routes          | Route management                   |
@@ -173,7 +180,9 @@ nexusgate/
 │       ├── pyproject.toml
 │       └── Dockerfile
 ├── apps/dashboard/          # React + TypeScript
-├── examples/{go-api,fastapi-api}/
+├── examples/
+│   ├── gatemart/            # Demo upstream: Laravel multivendor marketplace
+│   └── fault-api/           # Demo upstream: Go service with delay and failure switches
 ├── contracts/{openapi,events,protobuf}/
 ├── infrastructure/{docker,monitoring,kubernetes,terraform}/
 ├── tests/{integration,performance,resilience,security}/
@@ -188,6 +197,29 @@ nexusgate/
 ```
 
 Give each Go service its own module and link them with a `go.work` workspace for local development. Keep each service a modular monolith built from `internal/` packages; extract a shared module (for example, configuration snapshot types) only when boundaries become clear.
+
+### Demo applications
+
+Demo applications give the gateway realistic traffic to route, limit and observe. They live in `examples/` and follow these rules:
+
+- They are upstreams. The gateway never imports their code, and they may use any stack.
+- They are excluded from GitHub's language statistics (`examples/** linguist-vendored` in `.gitattributes`), so the repository is reported as a Go and TypeScript project.
+- Each has its own CI job, which runs only when its directory changes.
+- They use seeded, synthetic data only. No real customer data, credentials or production backups.
+
+**GateMart** (`examples/gatemart/`) is a deliberately small multivendor marketplace built with Laravel, Filament, Sanctum and the Laravel AI SDK. It exists to demonstrate gateway features with believable traffic:
+
+| Gateway feature | GateMart scenario |
+|-----------------|-------------------|
+| Per-consumer API keys and scopes | Each vendor has its own token, limited to its own catalog |
+| Per-consumer rate limits | One vendor bulk-uploads products and receives `429`; other vendors are unaffected |
+| Response caching | Public product listing |
+| Strict limits and fail-closed policy | Checkout and payment endpoints |
+| AI gateway (v1.x) | GateMart's AI calls are routed through NexusGate by pointing the SDK's OpenAI-compatible URL at the gateway |
+
+GateMart scope is limited to vendor and product management (Filament admin and vendor panels), a simulated checkout, a vendor and customer API, and three AI features: product description generation, semantic product search, and a shopping assistant. Real payments, payouts, shipping, coupons and reviews are out of scope. Local models through Ollama keep the demo free of paid API keys.
+
+**fault-api** (`examples/fault-api/`) is a small Go service whose responses can be delayed or failed on request (for example `?delay=3s` or `?fail=50`). It drives timeout, retry and circuit-breaker demonstrations that a real application cannot reproduce on demand.
 
 ## 10. Local development plan
 
@@ -206,7 +238,7 @@ Hardware: Core i7 (generation unspecified), 16 GB RAM, 1 TB SSD (free space unsp
 
 These are estimates, not measurements. Container builds and load testing can exceed them. Start with a gateway and one demo API; add dependencies incrementally. Use Compose profiles for monitoring and AI. On Windows, an initial WSL memory cap of 8 GB is reasonable; adjust after measurement. No local LLM is required.
 
-Proposed local ports: gateway 8080, control plane 8081, dashboard 3000, AI service 8000, Grafana 3001, Prometheus 9090. Keep databases and messaging internal by default; bind development management ports to loopback.
+Proposed local ports: gateway 8080, control plane 8081, dashboard 3000, AI service 8000, GateMart 8010, fault-api 9100, Grafana 3001, Prometheus 9090. Keep databases and messaging internal by default; bind development management ports to loopback.
 
 After implementation, intended commands:
 
@@ -248,8 +280,8 @@ Ship the roadmap as small, tagged releases so that every stage is usable and rev
 | Version | Scope                                                                    |
 |---------|--------------------------------------------------------------------------|
 | v0.1.0  | Go HTTP proxy MVP: one loopback upstream, limits, timeouts               |
-| v0.2.0  | Health and `/metrics` endpoints, file-based multi-route config, Docker   |
-| v0.3.0  | Gin control plane: PostgreSQL, route CRUD, API keys, tenant isolation    |
+| v0.2.0  | Health and `/metrics` endpoints, file-based multi-route config, Docker; fault-api and GateMart demo upstreams |
+| v0.3.0  | Gin control plane: PostgreSQL, route CRUD, API keys, tenant isolation (password login was built early)    |
 | v0.4.0  | Configuration distribution over NATS, two gateway replicas               |
 | v0.5.0  | Gateway authentication (API keys, JWT) and Redis rate limiting           |
 | v0.6.0  | Load balancing, upstream health checks, circuit breaker, bounded retries |

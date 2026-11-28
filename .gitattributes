@@ -1,2 +1,9 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Demo applications are upstreams, not part of NexusGate. Keep them out of
+# GitHub's language statistics so the repository reports its core languages.
+examples/** linguist-vendored
+
+# Generated code
+services/*/internal/store/** linguist-generated

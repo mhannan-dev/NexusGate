@@ -1,0 +1,84 @@
+# Spec Delta
+
+## Purpose
+
+Control-plane authentication lets dashboard administrators sign in with an email and password and use a short-lived bearer token for management API calls.
+
+## ADDED Requirements
+
+### Requirement: Store user credentials safely
+The system SHALL store each user's password only as an argon2id hash, SHALL treat email addresses as unique regardless of letter case, and SHALL NOT return password hashes in any API response.
+
+#### Scenario: Hash on creation
+- **WHEN** a user is created with a password
+- **THEN** the stored value is an argon2id hash in PHC format and the plain password is not stored
+
+#### Scenario: Reject a duplicate email in another case
+- **WHEN** a user with `Admin@Example.com` is created while `admin@example.com` exists
+- **THEN** no second user is created
+
+### Requirement: Log in with email and password
+The system SHALL accept `POST /api/v1/auth/login` with a JSON email and password and, for valid credentials of an active user, SHALL return `200` with a bearer access token, its expiry, and the user's public profile.
+
+#### Scenario: Successful login
+- **WHEN** an active user submits the correct email and password
+- **THEN** the response is `200` with `token_type` `Bearer`, an `access_token`, `expires_in`, `expires_at` and the user's id, email, name and status
+
+#### Scenario: Email is matched case-insensitively
+- **WHEN** the user submits their email with different letter case
+- **THEN** the login succeeds
+
+#### Scenario: Last login is recorded
+- **WHEN** a login succeeds
+- **THEN** the user's `last_login_at` is updated
+
+### Requirement: Do not reveal which credential was wrong
+The system SHALL return the same `401` `invalid_credentials` error for an unknown email, a wrong password, and an account without a password, and SHALL perform a password-hash check in each case so that response time does not reveal which emails exist.
+
+#### Scenario: Unknown email
+- **WHEN** a login names an email that does not exist
+- **THEN** the response is `401` with code `invalid_credentials`
+
+#### Scenario: Wrong password
+- **WHEN** a login has the correct email and a wrong password
+- **THEN** the response is `401` with code `invalid_credentials` and `last_login_at` is unchanged
+
+#### Scenario: Account without a password
+- **WHEN** a login names a user who has no password hash
+- **THEN** the response is `401` with code `invalid_credentials`
+
+### Requirement: Reject disabled accounts
+The system SHALL return `403` `account_disabled` when a disabled user submits the correct password, and SHALL NOT issue a token.
+
+#### Scenario: Disabled user
+- **WHEN** a disabled user submits the correct email and password
+- **THEN** the response is `403` with code `account_disabled` and no token
+
+### Requirement: Validate login input
+The system SHALL return `400` `invalid_request` when the body is not JSON, the email is missing or malformed, or the password is missing.
+
+#### Scenario: Malformed body
+- **WHEN** the body is not valid JSON or omits the password
+- **THEN** the response is `400` with code `invalid_request`
+
+### Requirement: Verify bearer tokens
+The system SHALL accept only HS256 tokens signed with the configured secret that carry the expected issuer and audience and have not expired, and SHALL return `401` with a `WWW-Authenticate` header otherwise.
+
+#### Scenario: Current user
+- **WHEN** a client calls `GET /api/v1/auth/me` with a valid token
+- **THEN** the response is `200` with the user's public profile
+
+#### Scenario: Missing or invalid token
+- **WHEN** the request has no token, a malformed token, an expired token, a token signed with another secret, or a token using `alg: none`
+- **THEN** the response is `401` and includes a `WWW-Authenticate` header
+
+### Requirement: Seed the first administrator
+The system SHALL provide a seed command that creates an admin user from configured email, name and password, SHALL generate and print a random password once when none is configured, and SHALL leave an existing user with that email unchanged.
+
+#### Scenario: Seed without a configured password
+- **WHEN** the seed command runs with no admin password configured and no matching user exists
+- **THEN** the user is created and a generated password is printed once
+
+#### Scenario: Seed is repeatable
+- **WHEN** the seed command runs again for an email that already exists
+- **THEN** no user is changed and no password is printed

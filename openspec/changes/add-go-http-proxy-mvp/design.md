@@ -17,7 +17,7 @@ The repository contains planning documents only; there is no application code. `
 
 ## Decisions
 
-- **Module layout.** Create a Go module at `services/gateway/` (module path `github.com/nexusgate/nexusgate/services/gateway`, adjustable once the repository is published) with `cmd/gateway/main.go` for wiring and `internal/config` (upstream validation) and `internal/proxy` (handler) packages. Add `go.work` at the repository root listing `./services/gateway`, so the control plane can join the workspace later. Alternative: a single `main` package. Rejected because the config and proxy packages need focused tests and will grow in later changes.
+- **Module layout.** Create a Go module at `services/gateway/` (module path `github.com/mhannan-dev/NexusGate/services/gateway`, matching the published repository) with `cmd/gateway/main.go` for wiring and `internal/config` (upstream validation) and `internal/proxy` (handler) packages. Add `go.work` at the repository root listing `./services/gateway`, so the control plane can join the workspace later. Alternative: a single `main` package. Rejected because the config and proxy packages need focused tests and will grow in later changes.
 
 - **Standard library only.** Use `net/http` for serving and `net/http/httputil.ReverseProxy` for forwarding. `ReverseProxy` already removes hop-by-hop headers and `Connection`-listed headers in both directions, uses an `http.Transport` that never follows redirects, and supports immediate flushing. Alternatives: Gin or chi in the data plane, or a hand-written proxy loop. Rejected because a framework adds nothing on a single route, and a hand-written loop would reimplement header and streaming rules the standard library already gets right.
 

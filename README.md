@@ -1,54 +1,114 @@
 # NexusGate
 
-A self-hosted API gateway with a Go data plane and control plane, built to explore routing, distributed configuration, rate limiting, resilience and observability. AI and MCP gateway features are planned after the core gateway is complete.
+NexusGate is an early-stage, self-hosted API gateway project. Its goal is to provide one entry point for API services, with routing, traffic controls, configuration management, and observability.
 
-> **Status: early development.** No release has been published yet. The first release, v0.1.0, is in progress: a loopback-only HTTP reverse proxy. Everything below "Planned" describes intended work, not working features.
+> **Project status:** No release has been published. The React dashboard is a UI prototype backed by mock data. The control plane has its first feature, a password login API; the Go gateway is specified but not implemented yet. The dashboard is not connected to the control plane.
 
-## Architecture
+## Repository layout
+
+| Path | Contents | Status |
+|---|---|---|
+| [`services/gateway`](services/gateway/) | Go gateway (data plane), standard library only | Module created; implementation planned |
+| [`services/control-plane`](services/control-plane/) | Go control plane: Gin, PostgreSQL, sqlc, goose | Login API |
+| [`services/ai-service`](services/ai-service/) | Python/FastAPI AI gateway | Planned (v1.x) |
+| [`apps/dashboard`](apps/dashboard/) | React management dashboard | UI prototype with mock data |
+| [`examples/`](examples/) | Demo upstreams that run behind the gateway: GateMart (Laravel marketplace) and fault-api | Planned |
+| [`contracts/`](contracts/), [`infrastructure/`](infrastructure/), [`tests/`](tests/), [`docs/`](docs/) | API contracts, deployment, cross-service tests, architecture docs | Empty placeholders |
+| [`openspec/`](openspec/) | Planned and in-progress changes | Active |
+
+The NexusGate core has no PHP dependencies. Demo applications in `examples/` may use any stack and are excluded from GitHub's language statistics.
+
+## What you can run today
+
+### Dashboard prototype
+
+The dashboard prototype in [`apps/dashboard`](apps/dashboard/) demonstrates the intended management experience for routes, services, API keys, policies, configuration, and audit history. Its data is local mock data; it does not connect to a gateway or authenticate users.
+
+Requirements: Node.js `20.19+` or `22.12+`, and npm.
+
+```powershell
+cd apps/dashboard
+npm ci
+npm run dev
+```
+
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The root page shows the login UI preview; open `/dashboard` to explore the dashboard. The sign-in form does not send or validate credentials.
+
+To type-check and create a production build:
+
+```powershell
+npm run build
+```
+
+The build output is written to `apps/dashboard/dist/`.
+
+### Control-plane login API
+
+The control plane provides `POST /api/v1/auth/login` and `GET /api/v1/auth/me`, backed by PostgreSQL. It needs Go 1.27+ and Docker for the database:
+
+```powershell
+docker compose up -d postgres
+cd services/control-plane
+$env:NEXUSGATE_DATABASE_URL = 'postgres://nexusgate:nexusgate@127.0.0.1:5432/nexusgate?sslmode=disable'
+$env:NEXUSGATE_JWT_SECRET = '<at least 32 random characters>'
+go run ./cmd/control-plane migrate
+go run ./cmd/control-plane seed     # prints a generated admin password once
+go run ./cmd/control-plane serve    # http://127.0.0.1:8081
+```
+
+See [`services/control-plane/README.md`](services/control-plane/README.md) for request examples, error codes and security notes.
+
+## Planned architecture
+
+The architecture below describes the project direction; these backend services are not available to run yet.
 
 ```mermaid
 flowchart LR
-    Client[API clients] --> GW[Go gateway<br/>data plane]
-    GW --> Up[Upstream services]
-    CP[Go / Gin control plane] -->|versioned config| NATS[NATS JetStream]
-    NATS --> GW
-    CP --> PG[(PostgreSQL)]
-    GW --> Redis[(Redis<br/>rate limits)]
+    Client[API clients] --> Gateway[Go gateway]
+    Gateway --> Upstream[Upstream APIs]
+    Dashboard[React dashboard] --> Control[Go control plane]
+    Control --> Postgres[(PostgreSQL)]
+    Control --> NATS[NATS JetStream]
+    NATS --> Gateway
+    Gateway --> Redis[(Redis)]
 ```
 
-- **Data plane:** a Go reverse proxy built on the standard library. It routes from an in-memory configuration snapshot and never queries the database per request.
-- **Control plane:** a Go service built with Gin, PostgreSQL and sqlc that manages tenants, routes and API keys, and publishes versioned configuration.
-- **Later:** a Python/FastAPI AI gateway, a React dashboard, and OpenTelemetry-based observability.
+- **Gateway / data plane:** Go standard library HTTP proxy for routing and request handling.
+- **Control plane:** Go, Gin, PostgreSQL, and sqlc for managing tenants, routes, keys, and gateway configuration.
+- **Planned extensions:** Redis-backed rate limits, NATS-based configuration distribution, OpenTelemetry, and later Python/FastAPI AI and MCP gateway capabilities.
 
-The full specification, including requirements, data model, security rules and roadmap, is in [NexusGate.md](NexusGate.md).
+The broader vision, proposed data model, security requirements, and roadmap are in [`NexusGate.md`](NexusGate.md).
 
 ## Roadmap
 
-| Version | Scope                                                       | Status      |
-|---------|-------------------------------------------------------------|-------------|
-| v0.1.0  | Go HTTP proxy MVP: one loopback upstream, limits, timeouts  | In progress |
-| v0.2.0  | Health and metrics endpoints, multi-route config, Docker    | Planned     |
-| v0.3.0  | Control plane: PostgreSQL, route CRUD, API keys             | Planned     |
-| v0.4.0  | Configuration distribution over NATS, two replicas          | Planned     |
-| v0.5.0  | Authentication and Redis rate limiting                      | Planned     |
-| v0.6.0  | Load balancing, health checks, circuit breaker, retries     | Planned     |
-| v0.7.0  | Tracing, metrics and Grafana dashboards                     | Planned     |
-| v0.8.0  | Dashboard                                                   | Planned     |
-| v0.9.0  | Security hardening and benchmark report                     | Planned     |
-| v1.0.0  | Stable gateway release                                      | Planned     |
+The Go HTTP proxy MVP is specified in OpenSpec but has not been implemented. Control-plane password login was built ahead of v0.3.0.
 
-Release notes are in [CHANGELOG.md](CHANGELOG.md).
+| Milestone | Scope | Status |
+|---|---|---|
+| v0.1.0 | Go HTTP proxy: one loopback upstream, request limits, timeouts, and tests | Planned |
+| v0.2.0 | Health and metrics endpoints, multi-route configuration, Docker, demo upstreams (GateMart, fault-api) | Planned |
+| v0.3.0 | Control plane with PostgreSQL, route management, and API keys | Login done; rest planned |
+| v0.4.0 | Versioned configuration distribution over NATS | Planned |
+| v0.5.0 | Authentication and Redis-backed rate limiting | Planned |
+| v0.6.0 | Load balancing and resilience features | Planned |
+| v0.7.0 | Distributed tracing and operational metrics | Planned |
+| v0.8.0 | Connect the dashboard to the control-plane API | Planned |
+| Later | AI/MCP gateway capabilities and deployment hardening | Planned |
 
-## How the work is planned
+Release notes are tracked in [`CHANGELOG.md`](CHANGELOG.md).
 
-Each feature starts as an [OpenSpec](https://github.com/Fission-AI/OpenSpec) change that holds a proposal, testable requirements, a design with its trade-offs, and a task list. Changes in progress are in [openspec/changes/](openspec/changes/). The current one is [add-go-http-proxy-mvp](openspec/changes/add-go-http-proxy-mvp/).
+## Development status and planning
 
-## Development
+Features are planned as OpenSpec changes containing a proposal, testable requirements, a design, and implementation tasks. Project-wide rules for every change are in [`openspec/config.yaml`](openspec/config.yaml).
 
-Requirements: Go 1.27 or newer, and golangci-lint v2.
+| Change | Purpose | Status |
+|---|---|---|
+| [`add-go-http-proxy-mvp`](openspec/changes/add-go-http-proxy-mvp/) | Gateway v0.1.0: loopback-only reverse proxy | Planned |
+| [`add-control-plane-password-login`](openspec/changes/add-control-plane-password-login/) | Users table, seeder, login and `me` API | Implemented; PostgreSQL verification pending |
+| [`add-gatemart-demo`](openspec/changes/add-gatemart-demo/) | GateMart demo marketplace in `examples/gatemart` | Planned |
 
-Run and test instructions will be added with v0.1.0.
+CI runs OpenSpec validation, the Go checks for each service, and the dashboard build on every push and pull request.
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
+NexusGate is licensed under the [Apache License 2.0](LICENSE).

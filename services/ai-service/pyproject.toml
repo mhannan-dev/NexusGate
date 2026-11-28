@@ -1,0 +1,6 @@
+[project]
+name = "nexusgate-ai-service"
+version = "0.0.0"
+description = "NexusGate AI gateway service (planned for v1.x)."
+requires-python = ">=3.12"
+dependencies = []

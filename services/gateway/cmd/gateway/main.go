@@ -1,0 +1,82 @@
+// Command gateway runs the NexusGate data plane.
+//
+// It forwards requests under /proxy/ to the upstream in NEXUSGATE_UPSTREAM_URL and listens only on
+// 127.0.0.1:8080.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/mhannan-dev/NexusGate/services/gateway/internal/config"
+	"github.com/mhannan-dev/NexusGate/services/gateway/internal/proxy"
+)
+
+const (
+	readHeaderTimeout = 5 * time.Second
+	idleTimeout       = 60 * time.Second
+	shutdownTimeout   = 10 * time.Second
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(ctx, os.Getenv, logger, nil); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+// run loads configuration and serves until ctx is cancelled. When listener is nil it listens on
+// config.ListenAddr; tests pass their own listener.
+func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, listener net.Listener) error {
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		return err
+	}
+
+	if listener == nil {
+		listener, err = net.Listen("tcp", config.ListenAddr)
+		if err != nil {
+			return fmt.Errorf("listen on %s: %w", config.ListenAddr, err)
+		}
+	}
+
+	server := &http.Server{
+		Handler:           proxy.New(proxy.DefaultOptions(cfg.Upstream, logger)),
+		ReadHeaderTimeout: readHeaderTimeout,
+		IdleTimeout:       idleTimeout,
+		// ReadTimeout and WriteTimeout stay zero so they cannot cut off long streamed responses;
+		// the handler applies its own body and upstream timeouts.
+		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("gateway listening", "addr", listener.Addr().String(), "upstream", cfg.Upstream.String())
+		errCh <- server.Serve(listener)
+	}()
+
+	select {
+	case err := <-errCh:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		logger.Info("shutting down")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		return server.Shutdown(shutdownCtx)
+	}
+}

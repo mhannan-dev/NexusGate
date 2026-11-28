@@ -2,9 +2,9 @@
 
 ## 1. Module Foundation
 
-- [ ] 1.1 Create the Go module at `services/gateway/` with `cmd/gateway/`, `internal/config/`, and `internal/proxy/` packages, and add a root `go.work` that lists `./services/gateway`. Verify that `go build ./...` and `go vet ./...` succeed from the repository root.
-- [ ] 1.2 Implement upstream validation in `internal/config` for `NEXUSGATE_UPSTREAM_URL`. Verify with table-driven unit tests that it accepts `http://127.0.0.1:9000`, `http://127.0.0.2:9000`, `http://[::1]:9000`, and a trailing `/`, and that it rejects a missing value, `localhost`, a non-loopback IP, `https`, a missing port, a path, a query, a fragment, and user information, each with a clear error message.
-- [ ] 1.3 Wire `cmd/gateway/main.go` to load the configuration, exit non-zero with the configuration error on failure, and serve the proxy handler on `127.0.0.1:8080` with `ReadHeaderTimeout` 5 s and `IdleTimeout` 60 s. Verify that running it without the variable prints the error and exits, and that running it with a valid value listens on `127.0.0.1:8080`.
+- [x] 1.1 Create the Go module at `services/gateway/` with `cmd/gateway/`, `internal/config/`, and `internal/proxy/` packages, and add a root `go.work` that lists `./services/gateway`. Verify that `go build ./services/gateway/...` and `go vet ./services/gateway/...` succeed from the repository root through the workspace. (The repository root is not a module, so `./...` matches nothing there.)
+- [x] 1.2 Implement upstream validation in `internal/config` for `NEXUSGATE_UPSTREAM_URL`. Verify with table-driven unit tests that it accepts `http://127.0.0.1:9000`, `http://127.0.0.2:9000`, `http://[::1]:9000`, and a trailing `/`, and that it rejects a missing value, `localhost`, a non-loopback IP, `https`, a missing port, a path, a query, a fragment, and user information, each with a clear error message.
+- [x] 1.3 Wire `cmd/gateway/main.go` to load the configuration, exit non-zero with the configuration error on failure, and serve the proxy handler on `127.0.0.1:8080` with `ReadHeaderTimeout` 5 s and `IdleTimeout` 60 s. Verify that running it without the variable prints the error and exits, and that running it with a valid value listens on `127.0.0.1:8080`.
 
 ## 2. Request Forwarding
 

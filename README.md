@@ -20,6 +20,48 @@ The NexusGate core has no PHP dependencies. Demo applications in `examples/` may
 
 ## What you can run today
 
+### One PowerShell terminal
+
+`run.ps1` builds and starts the gateway, management API and Vite dashboard in one
+foreground terminal. Child windows stay hidden and logs are prefixed by service.
+It requires Go, Node/npm and Docker Desktop with the Linux engine running.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ./run.ps1 -Check
+powershell -NoProfile -ExecutionPolicy Bypass -File ./run.ps1 -Seed
+```
+
+The optional `-Seed` creates the first administrator using the existing seed
+command. Without it, the runner applies migrations and starts the services only.
+Missing dashboard dependencies are installed with `npm ci`.
+
+Settings come from process environment first, then literal `KEY=value` lines in
+the optional `.env` (`-EnvFile` selects another file). Matching quotes are stripped;
+values are never executed or interpolated. Supported keys are `NEXUSGATE_*` and
+`COMPOSE_PROJECT_NAME`. If the JWT secret is absent, the runner generates a
+temporary one in memory; set it in `.env` to retain tokens across restarts.
+
+Defaults are project `nexusgate-dev`, PostgreSQL port 55432, API
+`127.0.0.1:8081`, gateway `127.0.0.1:8080`, and dashboard port 3000.
+When working alongside other developers/agents, use your assigned Compose project
+and database/API ports from AGENTS.md. `-DashboardPort` selects a different frontend
+port. Busy listeners are left alone and reported as errors.
+
+The gateway uses `NEXUSGATE_CONFIG` (default
+`services/gateway/routes.example.json`), with relative paths resolved from the
+repository root. Configure upstreams in that file separately; the runner does not
+start demo upstreams or connect the dashboard prototype to the API. The API command
+is found under `services/management-api` when available, otherwise `services/control-plane`.
+
+`-SkipDatabase` uses an existing `NEXUSGATE_DATABASE_URL` without any Docker command.
+`-Check` validates configuration syntax and prerequisites without starting or
+installing anything; connection and port checks occur during actual startup.
+
+Press **Ctrl+C** to stop this run's server process trees. A child exit or startup
+failure also cleans up owned processes; existing services are never adopted or
+terminated. PostgreSQL and its volume stay running. Logs and binaries remain under
+ignored `tmp/dev-runner/<run-id>/`. There is no detached `-Stop`/PID-state mode.
+
 ### Gateway
 
 The gateway routes requests to upstreams by host, path prefix and method, using a JSON route file read at startup. It listens on `127.0.0.1:8080` unless `NEXUSGATE_LISTEN_ADDR` says otherwise. It needs Go 1.27+:

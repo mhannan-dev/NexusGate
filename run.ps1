@@ -151,10 +151,18 @@ function Stop-DevelopmentProcessTree($Process) {
     $Process.Refresh()
     if (-not $Process.HasExited) {
         # Every PID here was captured from Start-Process in this invocation.
-        & "$env:SystemRoot/System32/taskkill.exe" /PID $Process.Id /T /F 2>$null | Out-Null
+        $previousPreference = $ErrorActionPreference
+        try {
+            # taskkill reports on stderr when the process ended after the check above; Windows
+            # PowerShell 5.1 would turn that into an exception under ErrorActionPreference Stop.
+            $ErrorActionPreference = 'Continue'
+            & "$env:SystemRoot/System32/taskkill.exe" /PID $Process.Id /T /F 2>$null | Out-Null
+            $killExitCode = $LASTEXITCODE
+        }
+        finally { $ErrorActionPreference = $previousPreference }
         $null = $Process.WaitForExit(5000)
         $Process.Refresh()
-        if ($LASTEXITCODE -ne 0 -and -not $Process.HasExited) {
+        if ($killExitCode -ne 0 -and -not $Process.HasExited) {
             throw "Could not stop owned process $($Process.Id)."
         }
     }
@@ -191,6 +199,25 @@ function Wait-DevelopmentReady([string]$Uri, [string]$Name) {
         Start-Sleep -Milliseconds 250
     }
     throw "$Name did not become ready within 30 seconds. See this run's logs."
+}
+
+function Wait-DevelopmentListener([Net.IPEndPoint]$Endpoint, [string]$Name) {
+    # The gateway has no health endpoint yet; an accepted TCP connection means it loaded its
+    # route file and is listening.
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        Write-DevelopmentLogs
+        Assert-DevelopmentProcesses
+        $client = [Net.Sockets.TcpClient]::new($Endpoint.AddressFamily)
+        try {
+            $client.Connect($Endpoint)
+            return
+        }
+        catch { }
+        finally { $client.Dispose() }
+        Start-Sleep -Milliseconds 250
+    }
+    throw "$Name did not start listening within 30 seconds. See this run's logs."
 }
 
 function New-DevelopmentViteConfig([string]$DashboardDirectory, [string]$RunDirectory) {
@@ -236,8 +263,10 @@ function Invoke-DevelopmentStack {
     $apiEndpoint = Get-LoopbackEndpoint $apiAddress
     $gatewayAddress = Get-DevelopmentSetting 'NEXUSGATE_LISTEN_ADDR' '127.0.0.1:8080'
     $gatewayEndpoint = Get-LoopbackEndpoint $gatewayAddress 'NEXUSGATE_LISTEN_ADDR'
-    if (@($gatewayEndpoint.Port, $apiEndpoint.Port, $DashboardPort | Select-Object -Unique).Count -ne 3) {
-        throw 'Gateway, management API and dashboard must use distinct ports.'
+    $ports = @($gatewayEndpoint.Port, $apiEndpoint.Port, $DashboardPort)
+    if (-not $SkipDatabase) { $ports += $databasePort }
+    if (@($ports | Select-Object -Unique).Count -ne $ports.Count) {
+        throw 'Gateway, management API, dashboard and PostgreSQL must use distinct ports.'
     }
     if ($SkipDatabase -and -not $env:NEXUSGATE_DATABASE_URL) { throw '-SkipDatabase requires NEXUSGATE_DATABASE_URL.' }
     Set-DevelopmentVariable 'COMPOSE_PROJECT_NAME' $project
@@ -298,6 +327,7 @@ function Invoke-DevelopmentStack {
     Start-DevelopmentProcess 'management-api' $apiBinary @('serve') $apiDirectory $runDirectory
     Wait-DevelopmentReady "http://$apiAddress/health/live" 'Management API'
     Start-DevelopmentProcess 'gateway' $gatewayBinary @() $gatewayDirectory $runDirectory
+    Wait-DevelopmentListener $gatewayEndpoint 'Gateway'
     $viteConfig = New-DevelopmentViteConfig $dashboardDirectory $runDirectory
     Start-DevelopmentProcess 'dashboard' (Get-Command node -CommandType Application).Source @(('"{0}"' -f $viteEntry), '--config', ('"{0}"' -f $viteConfig), '--host', '127.0.0.1', '--port', [string]$DashboardPort, '--strictPort') $dashboardDirectory $runDirectory
     Wait-DevelopmentReady "http://127.0.0.1:$DashboardPort/" 'Dashboard'

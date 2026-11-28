@@ -81,6 +81,16 @@ try {
     finally { $listener.Stop() }
     Write-Output 'PASS endpoints: invalid/non-loopback addresses rejected; occupied listener left intact'
 
+    # A child that exits between the HasExited check and taskkill makes taskkill write to stderr.
+    # Windows PIDs are multiples of 4, so PID 3 never names a real process.
+    $vanished = [pscustomobject]@{ Id = 3; HasExited = $false; Checks = 0 }
+    $vanished | Add-Member -MemberType ScriptMethod -Name Refresh -Value { $this.Checks++; if ($this.Checks -gt 1) { $this.HasExited = $true } }
+    $vanished | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($Milliseconds) return $true }
+    $ErrorActionPreference = 'Stop'
+    Stop-DevelopmentProcessTree $vanished
+    Assert-True $vanished.HasExited 'Cleanup did not re-check a process that exited during taskkill.'
+    Write-Output 'PASS cleanup: a child that exits during taskkill does not raise a false cleanup failure'
+
     # All orchestration tests below simulate external resources.
     function Get-Command { param($Name, $CommandType, $ErrorAction) return [pscustomobject]@{ Source = 'node.exe' } }
     function Assert-DevelopmentPort { param($Endpoint, $Name) }
@@ -99,6 +109,7 @@ try {
         if (-not $Process.HasExited) { $script:stopped.Add($Process.Id); $Process.HasExited = $true }
     }
     function Write-DevelopmentLogs { }
+    function Wait-DevelopmentListener { param($Endpoint, $Name) }
     function Wait-DevelopmentReady {
         param($Uri, $Name)
         if ($Name -eq 'Dashboard' -and $script:scenario -eq 'startup failure') { throw 'synthetic startup failure' }
@@ -129,10 +140,15 @@ try {
     Assert-Throws { Invoke-DevelopmentStack } '*distinct ports*'
     Restore-DevelopmentEnvironment
     Reset-RunnerTest
+    $script:SkipDatabase = $false
+    Set-DevelopmentVariable 'NEXUSGATE_POSTGRES_PORT' '31002'
+    Assert-Throws { Invoke-DevelopmentStack } '*distinct ports*'
+    Restore-DevelopmentEnvironment
+    Reset-RunnerTest
     Set-DevelopmentVariable 'NEXUSGATE_DATABASE_URL' ''
     Assert-Throws { Invoke-DevelopmentStack } '*SkipDatabase requires*'
     Restore-DevelopmentEnvironment
-    Write-Output 'PASS configuration: duplicate ports and missing external database rejected'
+    Write-Output 'PASS configuration: duplicate service or PostgreSQL ports and missing external database rejected'
 
     foreach ($testScenario in @('startup failure', 'child exit')) {
         Reset-RunnerTest

@@ -19,8 +19,8 @@
 
 ## 4. Documentation and Checks
 
-- [ ] 4.1 Write `services/gateway/README.md` covering the loopback-only scope, the `NEXUSGATE_UPSTREAM_URL` rules, the run command (`go run ./services/gateway/cmd/gateway`), and a smoke test using a local upstream and `curl`. Verify that each documented command works as written on the local machine.
-- [ ] 4.2 Run the full gateway checks from the repository root. Verify that `gofmt -l services/gateway` prints nothing and that `go vet ./services/gateway/...`, `golangci-lint run ./services/gateway/...`, and `go test -race ./services/gateway/...` all pass.
+- [x] 4.1 Write `services/gateway/README.md` covering the loopback-only scope, the `NEXUSGATE_UPSTREAM_URL` rules, the run command (`go run ./services/gateway/cmd/gateway`), and a smoke test using a local upstream and `curl`. Verify that each documented command works as written on the local machine.
+- [x] 4.2 Run the full gateway checks from the repository root. Verify that `gofmt -l services/gateway` prints nothing and that `go vet ./services/gateway/...`, `golangci-lint run ./services/gateway/...`, and `go test -race ./services/gateway/...` all pass.
 
 ## Workflow follow-up
 

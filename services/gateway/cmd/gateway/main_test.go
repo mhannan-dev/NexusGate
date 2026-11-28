@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -17,6 +18,43 @@ func TestRunFailsWithoutUpstream(t *testing.T) {
 	err := run(context.Background(), func(string) string { return "" }, discardLogger(), nil)
 	if err == nil || !strings.Contains(err.Error(), "NEXUSGATE_UPSTREAM_URL") {
 		t.Fatalf("run() error = %v, want a configuration error naming NEXUSGATE_UPSTREAM_URL", err)
+	}
+}
+
+func TestSlowHeadersCloseConnectionWithoutReachingHandler(t *testing.T) {
+	var handlerCalled atomic.Bool
+	handler := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { handlerCalled.Store(true) })
+	srv := newServer(handler, discardLogger(), 100*time.Millisecond)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = srv.Serve(listener) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	conn, err := net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	// Start a request but never finish the headers.
+	if _, err := io.WriteString(conn, "GET /proxy/items HTTP/1.1\r\nHost: gateway.test\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	start := time.Now()
+	_, err = conn.Read(make([]byte, 1))
+	if err == nil {
+		t.Fatal("server answered a request whose headers never finished")
+	}
+	if ne, ok := err.(net.Error); ok && ne.Timeout() {
+		t.Fatal("server kept the connection open past the header timeout")
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("connection closed after %v, want about 100ms", elapsed)
+	}
+	if handlerCalled.Load() {
+		t.Fatal("handler ran for a request with incomplete headers")
 	}
 }
 

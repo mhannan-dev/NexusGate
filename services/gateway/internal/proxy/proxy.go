@@ -2,9 +2,16 @@
 package proxy
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/http/httputil"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -47,20 +54,199 @@ func DefaultOptions(upstream *url.URL, logger *slog.Logger) Options {
 // through http.ServeMux, because ServeMux redirects paths containing ".." or "//" before a handler
 // can reject or forward them.
 type Handler struct {
-	opts Options
+	opts  Options
+	proxy *httputil.ReverseProxy
 }
+
+type cancelKey struct{}
 
 // New returns the gateway handler.
 func New(opts Options) *Handler {
-	return &Handler{opts: opts}
+	if opts.Logger == nil {
+		opts.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	h := &Handler{opts: opts}
+
+	transport := &http.Transport{
+		// Never route upstream traffic through HTTP_PROXY or similar environment settings.
+		Proxy:       nil,
+		DialContext: (&net.Dialer{Timeout: opts.UpstreamDialTimeout, KeepAlive: 30 * time.Second}).DialContext,
+		// Bounds the wait for response headers only; streamed bodies have no overall deadline.
+		ResponseHeaderTimeout: opts.UpstreamHeaderTimeout,
+		// Relay bodies exactly as the upstream sends them instead of transparently decompressing.
+		DisableCompression:  true,
+		MaxIdleConns:        100,
+		MaxIdleConnsPerHost: 100,
+		IdleConnTimeout:     90 * time.Second,
+	}
+
+	h.proxy = &httputil.ReverseProxy{
+		Rewrite:        h.rewrite,
+		Transport:      transport,
+		FlushInterval:  -1, // flush every chunk to the client as soon as it is copied
+		ModifyResponse: h.watchIdleBody,
+		ErrorHandler:   h.handleUpstreamError,
+		ErrorLog:       slog.NewLogLogger(opts.Logger.Handler(), slog.LevelWarn),
+	}
+	return h
 }
 
-// ServeHTTP rejects paths outside the proxy route. Forwarding is added by task 2.1 of the
-// add-go-http-proxy-mvp change; until then proxy paths answer 501.
+// ServeHTTP validates the path and body, then forwards the request to the upstream.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !strings.HasPrefix(r.URL.EscapedPath(), RoutePrefix) {
+	escaped := r.URL.EscapedPath()
+	if !strings.HasPrefix(escaped, RoutePrefix) {
 		http.NotFound(w, r)
 		return
 	}
-	http.Error(w, "proxying is not implemented yet", http.StatusNotImplemented)
+	if hasDotSegment(strings.TrimPrefix(escaped, "/proxy")) {
+		http.Error(w, "path must not contain . or .. segments", http.StatusBadRequest)
+		return
+	}
+
+	if !h.bufferBody(w, r) {
+		return
+	}
+
+	// A cancelable context without a deadline: the idle-body watcher cancels it when a streamed
+	// response goes quiet, and nothing else limits the total duration of a response.
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	h.proxy.ServeHTTP(w, r.WithContext(context.WithValue(ctx, cancelKey{}, cancel)))
+}
+
+// bufferBody reads the request body into memory, enforcing the size limit and the client read
+// deadline, so that the upstream is never contacted for a rejected body. It reports whether the
+// request may continue; when it returns false a response has already been written.
+func (h *Handler) bufferBody(w http.ResponseWriter, r *http.Request) bool {
+	if r.ContentLength > h.opts.MaxBodyBytes {
+		http.Error(w, "request body is too large", http.StatusRequestEntityTooLarge)
+		return false
+	}
+
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Now().Add(h.opts.ClientBodyTimeout))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.opts.MaxBodyBytes))
+	if err != nil {
+		// Keep the expired deadline: after the handler returns, the server tries to drain the
+		// unread body before replying, and clearing the deadline would make it wait forever for a
+		// stalled client instead of sending the error and closing the connection.
+		var tooLarge *http.MaxBytesError
+		switch {
+		case errors.As(err, &tooLarge):
+			http.Error(w, "request body is too large", http.StatusRequestEntityTooLarge)
+		case errors.Is(err, os.ErrDeadlineExceeded):
+			http.Error(w, "timed out reading the request body", http.StatusRequestTimeout)
+		default:
+			http.Error(w, "could not read the request body", http.StatusBadRequest)
+		}
+		return false
+	}
+	_ = rc.SetReadDeadline(time.Time{})
+
+	if len(body) == 0 {
+		r.Body = http.NoBody
+	} else {
+		r.Body = io.NopCloser(bytes.NewReader(body))
+	}
+	r.ContentLength = int64(len(body))
+	r.TransferEncoding = nil
+	return true
+}
+
+// hasDotSegment reports whether any segment of an escaped path is "." or ".." once decoded,
+// including segments hidden behind an encoded slash (%2F).
+func hasDotSegment(escapedPath string) bool {
+	for _, segment := range strings.Split(escapedPath, "/") {
+		decoded, err := url.PathUnescape(segment)
+		if err != nil {
+			return true // malformed escapes are rejected together with dot segments
+		}
+		for _, part := range strings.Split(decoded, "/") {
+			if part == "." || part == ".." {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// rewrite builds the outbound request. The scheme and host always come from configuration, so
+// request data can only ever become a path or query on the configured upstream. With Rewrite,
+// ReverseProxy has already removed hop-by-hop headers and inbound Forwarded / X-Forwarded-*.
+func (h *Handler) rewrite(pr *httputil.ProxyRequest) {
+	rest := strings.TrimPrefix(pr.In.URL.EscapedPath(), "/proxy")
+	decoded, err := url.PathUnescape(rest)
+	if err != nil {
+		decoded = rest // unreachable: ServeHTTP rejects malformed escapes
+	}
+	pr.Out.URL.Scheme = h.opts.Upstream.Scheme
+	pr.Out.URL.Host = h.opts.Upstream.Host
+	pr.Out.URL.Path = decoded
+	pr.Out.URL.RawPath = rest
+	pr.Out.URL.RawQuery = pr.In.URL.RawQuery
+	pr.Out.Host = "" // send the upstream's host, not the client's
+}
+
+// handleUpstreamError maps transport failures to 502 or 504. It logs the error but never request
+// bodies or header values.
+func (h *Handler) handleUpstreamError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
+		return // the client went away; there is nobody to answer
+	}
+	status := http.StatusBadGateway
+	if isTimeout(err) {
+		status = http.StatusGatewayTimeout
+	}
+	h.opts.Logger.Warn("upstream request failed",
+		"method", r.Method, "status", status, "error", err.Error())
+	http.Error(w, http.StatusText(status), status)
+}
+
+// isTimeout reports whether err means the upstream did not answer in time. Failing to connect is
+// reported as unreachable (502), even when the dial itself timed out.
+func isTimeout(err error) bool {
+	var opErr *net.OpError
+	if errors.As(err, &opErr) && opErr.Op == "dial" {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
+// watchIdleBody wraps the upstream response body so that the request is cancelled when the
+// upstream sends no data for UpstreamIdleTimeout. Cancelling unblocks the pending read, and
+// ReverseProxy then aborts the client response instead of sending a second status.
+func (h *Handler) watchIdleBody(resp *http.Response) error {
+	cancel, ok := resp.Request.Context().Value(cancelKey{}).(context.CancelFunc)
+	if !ok {
+		return nil
+	}
+	resp.Body = &idleTimeoutBody{
+		body:    resp.Body,
+		timeout: h.opts.UpstreamIdleTimeout,
+		timer:   time.AfterFunc(h.opts.UpstreamIdleTimeout, cancel),
+	}
+	return nil
+}
+
+type idleTimeoutBody struct {
+	body    io.ReadCloser
+	timeout time.Duration
+	timer   *time.Timer
+}
+
+func (b *idleTimeoutBody) Read(p []byte) (int, error) {
+	n, err := b.body.Read(p)
+	if n > 0 {
+		b.timer.Reset(b.timeout)
+	}
+	return n, err
+}
+
+func (b *idleTimeoutBody) Close() error {
+	b.timer.Stop()
+	return b.body.Close()
 }

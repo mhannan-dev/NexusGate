@@ -52,18 +52,28 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, l
 		}
 	}
 
-	server := &http.Server{
-		Handler:           proxy.New(proxy.DefaultOptions(cfg.Upstream, logger)),
-		ReadHeaderTimeout: readHeaderTimeout,
+	server := newServer(proxy.New(proxy.DefaultOptions(cfg.Upstream, logger)), logger, readHeaderTimeout)
+
+	return serve(ctx, server, listener, logger, cfg.Upstream.String())
+}
+
+// newServer configures the HTTP server. A client that does not finish sending request headers
+// within headerTimeout is disconnected without a response.
+func newServer(handler http.Handler, logger *slog.Logger, headerTimeout time.Duration) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: headerTimeout,
 		IdleTimeout:       idleTimeout,
 		// ReadTimeout and WriteTimeout stay zero so they cannot cut off long streamed responses;
 		// the handler applies its own body and upstream timeouts.
 		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
+}
 
+func serve(ctx context.Context, server *http.Server, listener net.Listener, logger *slog.Logger, upstream string) error {
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("gateway listening", "addr", listener.Addr().String(), "upstream", cfg.Upstream.String())
+		logger.Info("gateway listening", "addr", listener.Addr().String(), "upstream", upstream)
 		errCh <- server.Serve(listener)
 	}()
 

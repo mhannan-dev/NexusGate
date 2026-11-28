@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- Require Go 1.27.4, fixing GO-2026-6859 (HTTP/1 server crash through a `MaxBytesReader` race, reachable from the gateway's body limit) and GO-2026-6809 (compromised intermediate certificates).
+- Upgrade `quic-go` to v0.59.1 in the control plane (GO-2026-5676).
+- Control plane: at most one argon2id password check per CPU runs at once, so a login burst cannot exhaust memory; excess logins get `503 busy` with `Retry-After`.
+- Control plane: `NEXUSGATE_CP_ADDR` must be a loopback address.
+- CI: `govulncheck` scans both Go modules on every push; Dependabot proposes weekly dependency updates.
+
+### Changed
+
+- Gateway: request bodies with a declared length are read into a buffer sized once, cutting memory per 512 KiB request by about 45%.
+- `NexusGate.md`: glossary, consumers in the data model, history-preserving data rules, missing management endpoints, and the design decisions to settle before v0.3–v1.x.
+
 ## [0.1.0] - 2026-11-28
 
 The first release: a loopback-only HTTP reverse proxy, a password login API for the control plane, and a dashboard UI prototype.

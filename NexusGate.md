@@ -17,6 +17,21 @@ Stack rules:
 - The NexusGate core (gateway, control plane, dashboard and AI service) has no PHP or Laravel dependencies.
 - Demo applications under `examples/` may use any stack. They are upstreams that run behind the gateway, never part of it. The reference demo, GateMart, is a Laravel application (see section 9).
 
+### Glossary
+
+| Term | Meaning |
+|---|---|
+| Organization | A tenant: the company that operates its APIs through NexusGate, for example the GateMart marketplace. |
+| User | A person who signs in to the dashboard and manages an organization, with a role through a membership. |
+| Consumer | An application or partner that calls the organization's APIs, for example a GateMart vendor's script or the mobile app. Consumers hold API keys and receive limits. |
+| Service | A backend capability, such as orders or payments, served by one or more upstreams. |
+| Upstream | One running instance of a service: an address the gateway forwards to. |
+| Route | A rule that matches host, path and method to a service. |
+| Policy | A reusable rule applied to routes in order: authentication, rate limit, IP allowlist, cache. |
+| Configuration version | An immutable snapshot of routes, services, policies and key digests that gateways load. |
+
+Users manage the gateway; consumers use it. Keeping the two apart is what lets one organization give each partner its own key, scopes and limits.
+
 ## 2. Architecture
 
 ``` mermaid
@@ -64,6 +79,20 @@ Use REST and OpenAPI initially. Introduce gRPC only when justified. The data pla
 
 Control-plane libraries: Gin (HTTP API), pgx (PostgreSQL driver), sqlc (type-safe queries), goose (migrations), slog (structured logging), golang-jwt (JWT validation), testcontainers-go (integration tests).
 
+### Design decisions to settle before they are built
+
+Each needs an ADR in `docs/adr/` before the milestone that depends on it.
+
+| Decision | Needed by | Current direction |
+|---|---|---|
+| How API key digests and JWT keys reach gateways without a database call per request | v0.5.0 | Include key digests in the configuration snapshot; cache JWKS with a refresh interval and a stale-while-revalidate fallback; document revocation latency. |
+| Where a starting gateway loads its first snapshot | v0.4.0 | NATS JetStream key-value store, so a gateway can start while the control plane is down. |
+| Redis outage with fail-closed quotas | v0.5.0 | Fail closed only for security-sensitive quotas; fall back to a per-replica token bucket for the rest, and alert. |
+| Host routing across organizations | v0.3.0 | Hosts are globally unique, and an organization must prove domain ownership before a route can use a host. |
+| Snapshot size as organizations grow | v0.4.0 | Start with full snapshots; move to per-organization deltas when measured size requires it. |
+| Long-lived AI streams and the 30 s idle timeout | v1.x | Per-route idle timeout; streaming AI routes get a longer limit or server heartbeats. |
+| Stateful MCP sessions behind round-robin balancing | v1.x | Session affinity on the `Mcp-Session-Id` header. |
+
 ## 3. Functional requirements
 
 | Priority | Capability          | Acceptance criteria                                                                         |
@@ -108,19 +137,30 @@ The control plane owns configuration writes. Commit configuration and an outbox 
 | organizations   | id, name, status                                                                |
 | users           | id, email, name, password_hash, status, identity_subject, last_login_at         |
 | memberships     | organization_id, user_id, role                                                  |
+| consumers       | id, organization_id, name, status                                               |
 | services        | id, organization_id, name, protocol                                             |
 | upstreams       | id, service_id, URL, weight, enabled                                            |
-| routes          | id, organization_id, service_id, host, path, method, priority                   |
-| api_keys        | id, organization_id, prefix, digest, scopes, expires_at, revoked_at             |
-| policies        | id, organization_id, type, configuration                                        |
-| route_policies  | route_id, policy_id                                                             |
-| config_versions | id, version, checksum, created_at                                               |
-| outbox_events   | id, type, payload, published_at                                                 |
-| audit_logs      | id, organization_id, actor_id, action, resource_id, timestamp                   |
+| routes          | id, organization_id, service_id, host, path, methods, priority, strip_prefix, timeout_ms, enabled |
+| api_keys        | id, organization_id, consumer_id, name, prefix, digest, scopes, expires_at, revoked_at |
+| policies        | id, organization_id, type, configuration (JSON, versioned by type), fail_mode   |
+| route_policies  | route_id, policy_id, position (execution order)                                 |
+| config_versions | id, version, checksum, snapshot (the full published configuration), created_by  |
+| outbox_events   | id, type, payload, created_at, published_at                                     |
+| audit_logs      | id, organization_id, actor_id, action, resource_type, resource_id, request_id, before, after |
 | ai_providers    | id, organization_id, provider, secret_reference                                 |
-| ai_usage        | request_id, organization_id, model, input_tokens, output_tokens, estimated_cost |
+| ai_usage        | request_id (unique), organization_id, consumer_id, model, input_tokens, output_tokens, estimated_cost |
 
-Use foreign keys, tenant-scoped unique constraints, migrations and appropriate indexes. Store API key digests rather than plaintext keys. Store provider secrets separately from ordinary configuration. Usage events require idempotent processing.
+Every table also has `created_at` and, where rows change, `updated_at`. A consumer is an application or partner that calls the organization's APIs (see the glossary in section 1).
+
+Use foreign keys, tenant-scoped unique constraints, migrations and appropriate indexes. Store API key digests rather than plaintext keys. Store provider secrets separately from ordinary configuration.
+
+Rules the model must enforce:
+
+- **Consumers own API keys and receive limits.** Rate limits, quotas and scopes apply per consumer, so one consumer's traffic cannot exhaust another's (the GateMart "noisy vendor" scenario).
+- **Usage events are idempotent.** `ai_usage.request_id` is unique, so a redelivered event is ignored instead of billed twice.
+- **History is never deleted by cascade.** Audit logs, usage records and published configuration versions use restrictive foreign keys; removing a consumer or route disables it rather than deleting its history.
+- **A published version is immutable.** `config_versions.snapshot` is exactly what gateways received; a rollback publishes an older snapshot as a new version.
+- **Audit records are append-only** and store the before and after state of the changed resource, with secrets redacted.
 
 ## 7. Proposed API contracts
 
@@ -132,18 +172,25 @@ Use foreign keys, tenant-scoped unique constraints, migrations and appropriate i
 | GET          | /api/v1/auth/me         | Current signed-in user             |
 | GET/POST     | /api/v1/organizations   | Organization management            |
 | GET/POST     | /api/v1/services        | Service registry                   |
+| PATCH/DELETE | /api/v1/services/{id}   | Update or remove service           |
+| GET/POST     | /api/v1/services/{id}/upstreams | Register upstreams for a service |
+| PATCH/DELETE | /api/v1/upstreams/{id}  | Change weight, enable or remove    |
 | GET/POST     | /api/v1/routes          | Route management                   |
 | PATCH/DELETE | /api/v1/routes/{id}     | Update or remove route             |
-| GET/POST     | /api/v1/api-keys        | List metadata or issue key         |
+| GET/POST     | /api/v1/consumers       | Applications and partners that call APIs |
+| PATCH        | /api/v1/consumers/{id}  | Rename, disable or change limits   |
+| GET/POST     | /api/v1/api-keys        | List metadata or issue a key for a consumer |
 | DELETE       | /api/v1/api-keys/{id}   | Revoke key                         |
 | GET/POST     | /api/v1/policies        | Policy management                  |
+| PATCH/DELETE | /api/v1/policies/{id}   | Update or remove policy            |
 | POST         | /api/v1/config/publish  | Publish validated configuration    |
 | GET          | /api/v1/config/versions | Configuration history              |
 | GET          | /api/v1/audit-logs      | Tenant-scoped audit records        |
 | POST         | /v1/chat/completions    | Proposed AI-compatible interface   |
 | GET          | /api/v1/ai/usage        | AI usage reporting                 |
+| GET          | /metrics                | Gateway Prometheus metrics (loopback or protected) |
 
-Management endpoints belong to the control plane; public proxy traffic belongs to the data plane. Define schemas, pagination, error responses and authorization rules in OpenAPI before implementation.
+Upstream registration validates destinations against the SSRF rules in section 8. Management endpoints belong to the control plane; public proxy traffic belongs to the data plane. Define schemas, pagination, error responses and authorization rules in OpenAPI before implementation.
 
 ## 8. Security requirements
 

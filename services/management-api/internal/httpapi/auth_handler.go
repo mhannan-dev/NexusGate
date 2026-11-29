@@ -11,7 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/auth"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/auth"
 )
 
 // AuthService is the authentication contract consumed by HTTP endpoints.

@@ -1,4 +1,4 @@
-// Package httpapi assembles the control plane's HTTP routes and middleware.
+// Package httpapi assembles the management API's HTTP routes and middleware.
 package httpapi
 
 import (
@@ -11,10 +11,10 @@ import (
 
 const maxBodyBytes = 64 << 10 // 64 KiB is plenty for management requests.
 
-// NewRouter returns the Gin engine with all control-plane routes.
+// NewRouter returns the Gin engine with all management API routes.
 func NewRouter(authHandler *AuthHandler, log *slog.Logger) *gin.Engine {
 	r := gin.New()
-	// The control plane is reached directly in development; do not trust X-Forwarded-For from clients.
+	// The management API is reached directly in development; do not trust X-Forwarded-For from clients.
 	_ = r.SetTrustedProxies(nil)
 	r.Use(gin.Recovery(), requestLog(log), limitBody(maxBodyBytes))
 

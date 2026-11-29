@@ -27,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Breaking (development paths).** The control plane is renamed to the management API: `services/control-plane/` is now `services/management-api/`, with Go module `github.com/mhannan-dev/NexusGate/services/management-api` and command `cmd/management-api`. API endpoints, environment variables (`NEXUSGATE_CP_ADDR` and the others), the JWT issuer and the database schema are unchanged.
+- Management API: authentication policy (`internal/auth.Service`) is separated from Gin HTTP handling (`internal/httpapi`); behavior is unchanged.
 - Gateway: request bodies with a declared length are read into a buffer sized once, cutting memory per 512 KiB request by about 45%.
 - `NexusGate.md`: glossary, consumers in the data model, history-preserving data rules, missing management endpoints, and the design decisions to settle before v0.3–v1.x.
 

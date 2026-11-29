@@ -100,7 +100,7 @@ python -m http.server 9002 --bind 127.0.0.1 --directory apps
 Start the gateway in a third terminal (see "Run it"), then in a fourth:
 
 ```bash
-curl -i http://127.0.0.1:8080/svc/                          # 200, lists ai-service/, control-plane/, gateway/ (port 9001)
+curl -i http://127.0.0.1:8080/svc/                          # 200, lists ai-service/, gateway/, management-api/ (port 9001)
 curl -i http://127.0.0.1:8080/apps/                         # 200, lists dashboard/ (port 9002)
 curl -i -H "Host: apps.test" http://127.0.0.1:8080/         # 200, lists dashboard/ through the host route
 curl -i http://127.0.0.1:8080/                              # 404, no route for / on other hosts

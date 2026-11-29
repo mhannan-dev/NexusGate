@@ -2,7 +2,7 @@
 version: 2
 updates:
   - package-ecosystem: gomod
-    directories: ["/services/gateway", "/services/control-plane"]
+    directories: ["/services/gateway", "/services/management-api"]
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
   - package-ecosystem: npm

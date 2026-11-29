@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	// Keep this issuer stable so the service rename does not invalidate existing tokens.
 	tokenIssuer   = "nexusgate-control-plane"
 	tokenAudience = "nexusgate-dashboard"
 )

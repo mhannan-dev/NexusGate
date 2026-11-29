@@ -18,7 +18,7 @@ Stay inside the directory your task names. Do not edit another area to make your
 | Directory | Contents | Stack |
 |---|---|---|
 | `services/gateway/` | Data-plane reverse proxy | Go standard library only, no third-party runtime dependencies |
-| `services/control-plane/` | Management API | Go, Gin, pgx, sqlc, goose |
+| `services/management-api/` | Management API | Go, Gin, pgx, sqlc, goose |
 | `services/ai-service/` | AI gateway (planned) | Python, FastAPI |
 | `apps/dashboard/` | Management UI | React, TypeScript, Vite, Tailwind CSS |
 | `examples/gatemart/` | Demo marketplace upstream | Laravel, Filament, Sanctum, Laravel AI SDK |
@@ -66,7 +66,7 @@ Never run `docker compose down -v` without `-p`, `docker system prune`, `docker 
 
 - The NexusGate core (`services/`, `apps/`) has no PHP dependencies. PHP is allowed only in `examples/`.
 - Do not add a dependency that the design does not name without asking first.
-- Do not edit generated code by hand. `services/control-plane/internal/store/` comes from `sqlc generate`.
+- Do not edit generated code by hand. `services/management-api/internal/store/` comes from `sqlc generate`.
 - Never commit secrets, `.env` files, tokens or real personal data. Demo data is synthetic.
 - Never log credentials, tokens, request bodies or secret values.
 - Development listeners bind to `127.0.0.1`.
@@ -76,14 +76,14 @@ Never run `docker compose down -v` without `-p`, `docker system prune`, `docker 
 
 Run the commands for the area you changed and include their output in the pull request.
 
-**Go services** (`services/gateway`, `services/control-plane`):
+**Go services** (`services/gateway`, `services/management-api`):
 
 ```bash
 gofmt -l .                      # must print nothing
 go vet ./...
 golangci-lint run ./...
 go test -race -count=1 ./...
-sqlc generate && git diff --exit-code   # control plane only, after changing db/queries or db/migrations
+sqlc generate && git diff --exit-code   # management API only, after changing db/queries or db/migrations
 ```
 
 **Dashboard** (`apps/dashboard`):
@@ -118,4 +118,4 @@ php artisan test
 - Follow the conventions of the language and of the surrounding code.
 - Use clear, descriptive names for files, folders, functions and variables; avoid unnecessary abbreviations.
 - Comments explain why, not what.
-- Error responses from the control plane use `{"error": {"code": "...", "message": "..."}}`.
+- Error responses from the management API use `{"error": {"code": "...", "message": "..."}}`.

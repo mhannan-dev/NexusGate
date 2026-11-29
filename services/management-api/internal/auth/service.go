@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/store"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/store"
 )
 
 // UserStore is the persistence contract required by authentication.

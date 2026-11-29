@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
-	"github.com/mhannan-dev/NexusGate/services/control-plane/db"
+	"github.com/mhannan-dev/NexusGate/services/management-api/db"
 )
 
 // Connect opens a connection pool and checks that the database answers.

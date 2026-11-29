@@ -302,10 +302,6 @@ function Invoke-DevelopmentStack {
     }
     $apiDirectory = Join-Path $script:repoRoot 'services/management-api'
     $apiCommand = './cmd/management-api'
-    if (-not (Test-Path -LiteralPath (Join-Path $apiDirectory 'go.mod'))) {
-        $apiDirectory = Join-Path $script:repoRoot 'services/control-plane'
-        $apiCommand = './cmd/control-plane'
-    }
     $gatewayDirectory = Join-Path $script:repoRoot 'services/gateway'
     $dashboardDirectory = Join-Path $script:repoRoot 'apps/dashboard'
     $viteEntry = Join-Path $dashboardDirectory 'node_modules/vite/bin/vite.js'

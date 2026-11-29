@@ -80,19 +80,19 @@ jobs:
         if: steps.module.outputs.present == 'true'
         run: go test -race -count=1 ./...
 
-  control-plane:
-    name: Control plane (Go)
+  management-api:
+    name: Management API (Go)
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: services/control-plane
+        working-directory: services/management-api
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: services/control-plane/go.mod
-          cache-dependency-path: services/control-plane/go.sum
+          go-version-file: services/management-api/go.mod
+          cache-dependency-path: services/management-api/go.sum
 
       - name: Check formatting
         run: |
@@ -118,7 +118,7 @@ jobs:
         uses: golangci/golangci-lint-action@v8
         with:
           version: v2.15.0
-          working-directory: services/control-plane
+          working-directory: services/management-api
           args: --build-tags integration
 
       - name: Test with race detector
@@ -154,7 +154,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [services/gateway, services/control-plane]
+        module: [services/gateway, services/management-api]
     steps:
       - uses: actions/checkout@v4
 

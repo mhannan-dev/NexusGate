@@ -14,7 +14,7 @@ The initial release must run locally on an Intel Core i7, 16 GB RAM and 1 TB SSD
 
 Stack rules:
 
-- The NexusGate core (traffic gateway, management backend, dashboard and AI gateway) has no PHP or Laravel dependencies.
+- The NexusGate core (traffic gateway, management API, dashboard and AI gateway) has no PHP or Laravel dependencies.
 - Demo applications under `examples/` may use any stack. They are upstreams that run behind the gateway, never part of it. The reference demo, GateMart, is a Laravel application (see section 9).
 
 ### Glossary
@@ -36,7 +36,7 @@ Users manage the gateway; consumers use it. Keeping the two apart is what lets o
 
 ``` mermaid
 flowchart TD
-    Admin[React management dashboard] --> CP[Go / Gin management backend]
+    Admin[React management dashboard] --> CP[Go / Gin management API]
     CP --> PG[(PostgreSQL)]
     CP --> NATS[NATS JetStream]
     NATS --> G1[Go gateway 1]
@@ -65,19 +65,19 @@ The diagram represents the target architecture, not the minimum initial deployme
 | Service          | Technology                                 | Responsibility                                                              |
 |------------------|--------------------------------------------|-----------------------------------------------------------------------------|
 | Traffic gateway  | Go, net/http, httputil.ReverseProxy        | Proxying, routing, policy enforcement, load balancing, resilience           |
-| Management backend | Go, Gin, pgx, sqlc, goose                 | Organizations, users, RBAC, API keys, configuration, audit logs             |
+| Management API | Go, Gin, pgx, sqlc, goose                 | Organizations, users, RBAC, API keys, configuration, audit logs             |
 | AI gateway       | Python, FastAPI, Pydantic, HTTPX           | Provider adapters, model routing, usage accounting, optional semantic cache |
 | Dashboard        | React, TypeScript, Vite, Tailwind CSS      | Management and operational visibility                                       |
-| Persistence      | PostgreSQL                                 | Durable control-plane state and usage records                               |
+| Persistence      | PostgreSQL                                 | Durable management API state and usage records                               |
 | Shared state     | Redis                                      | Distributed quotas and optional response cache                              |
 | Messaging        | NATS JetStream                             | Versioned configuration events and asynchronous usage events                |
 | Observability    | OpenTelemetry, Prometheus, Grafana, Jaeger | Logs, metrics and traces                                                    |
 | Delivery         | Docker Compose, GitHub Actions             | Local development and CI                                                    |
 | Later deployment | Kubernetes, Terraform                      | Optional cloud-native deployment                                            |
 
-Use REST and OpenAPI initially. Introduce gRPC only when justified. The traffic gateway uses the Go standard library rather than a web framework, keeping the proxy path explicit; the management backend uses Gin for routing, middleware and validation, with hand-written SQL through sqlc. Learn native Go fundamentals alongside Gin. Using Go for both the traffic gateway and the management backend keeps tooling, testing and shared configuration types consistent; Python is limited to the later AI gateway.
+Use REST and OpenAPI initially. Introduce gRPC only when justified. The traffic gateway uses the Go standard library rather than a web framework, keeping the proxy path explicit; the management API uses Gin for routing, middleware and validation, with hand-written SQL through sqlc. Learn native Go fundamentals alongside Gin. Using Go for both the traffic gateway and the management API keeps tooling, testing and shared configuration types consistent; Python is limited to the later AI gateway.
 
-Control-plane libraries: Gin (HTTP API), pgx (PostgreSQL driver), sqlc (type-safe queries), goose (migrations), slog (structured logging), golang-jwt (JWT validation), testcontainers-go (integration tests).
+Management API libraries: Gin (HTTP API), pgx (PostgreSQL driver), sqlc (type-safe queries), goose (migrations), slog (structured logging), golang-jwt (JWT validation), testcontainers-go (integration tests).
 
 ### Design decisions to settle before they are built
 
@@ -86,7 +86,7 @@ Each needs an ADR in `docs/adr/` before the milestone that depends on it.
 | Decision | Needed by | Current direction |
 |---|---|---|
 | How API key digests and JWT keys reach gateways without a database call per request | v0.5.0 | Include key digests in the configuration snapshot; cache JWKS with a refresh interval and a stale-while-revalidate fallback; document revocation latency. |
-| Where a starting gateway loads its first snapshot | v0.4.0 | NATS JetStream key-value store, so a gateway can start while the management backend is down. |
+| Where a starting gateway loads its first snapshot | v0.4.0 | NATS JetStream key-value store, so a gateway can start while the management API is down. |
 | Redis outage with fail-closed quotas | v0.5.0 | Fail closed only for security-sensitive quotas; fall back to a per-replica token bucket for the rest, and alert. |
 | Host routing across organizations | v0.3.0 | Hosts are globally unique, and an organization must prove domain ownership before a route can use a host. |
 | Snapshot size as organizations grow | v0.4.0 | Start with full snapshots; move to per-organization deltas when measured size requires it. |
@@ -128,7 +128,7 @@ Do not query PostgreSQL on every proxied request. Keep validated routing configu
 
 ## 5. Configuration distribution
 
-The management backend owns configuration writes. Commit configuration and an outbox record in one database transaction. A publisher sends versioned events to NATS. Gateway replicas fetch or receive validated snapshots, reject stale versions, and atomically replace active configuration. On reconnect, reconcile against the latest authoritative version. Persist a last-known-good snapshot where appropriate; a fresh gateway without valid configuration must not report readiness. Document credential revocation latency during management-backend outages.
+The management API owns configuration writes. Commit configuration and an outbox record in one database transaction. A publisher sends versioned events to NATS. Gateway replicas fetch or receive validated snapshots, reject stale versions, and atomically replace active configuration. On reconnect, reconcile against the latest authoritative version. Persist a last-known-good snapshot where appropriate; a fresh gateway without valid configuration must not report readiness. Document credential revocation latency during management API outages.
 
 ## 6. Data model
 
@@ -190,7 +190,7 @@ Rules the model must enforce:
 | GET          | /api/v1/ai/usage        | AI usage reporting                 |
 | GET          | /metrics                | Gateway Prometheus metrics (loopback or protected) |
 
-Upstream registration validates destinations against the SSRF rules in section 8. Management endpoints belong to the management backend; public proxy traffic belongs to the traffic gateway. Define schemas, pagination, error responses and authorization rules in OpenAPI before implementation.
+Upstream registration validates destinations against the SSRF rules in section 8. Management endpoints belong to the management API; public proxy traffic belongs to the traffic gateway. Define schemas, pagination, error responses and authorization rules in OpenAPI before implementation.
 
 ## 8. Security requirements
 
@@ -214,8 +214,8 @@ nexusgate/
 │   │   ├── internal/{proxy,routing,policy,config,telemetry}/
 │   │   ├── go.mod
 │   │   └── Dockerfile
-│   ├── control-plane/       # Go + Gin
-│   │   ├── cmd/control-plane/
+│   ├── management-api/       # Go + Gin
+│   │   ├── cmd/management-api/
 │   │   ├── internal/{auth,organizations,routes,apikeys,policies,audit,outbox}/
 │   │   ├── db/{migrations,queries}/
 │   │   ├── sqlc.yaml
@@ -276,7 +276,7 @@ Hardware: Core i7 (generation unspecified), 16 GB RAM, 1 TB SSD (free space unsp
 |-----------------------------------|----------------:|
 | OS, browser, editor               |            6 GB |
 | WSL/Docker overhead               |            1 GB |
-| Traffic gateway, management backend, demo APIs |            2 GB |
+| Traffic gateway, management API, demo APIs |            2 GB |
 | PostgreSQL, Redis, NATS           |          1.5 GB |
 | Dashboard and mock AI service     |            1 GB |
 | Optional monitoring               |          1.5 GB |
@@ -285,7 +285,7 @@ Hardware: Core i7 (generation unspecified), 16 GB RAM, 1 TB SSD (free space unsp
 
 These are estimates, not measurements. Container builds and load testing can exceed them. Start with a gateway and one demo API; add dependencies incrementally. Use Compose profiles for monitoring and AI. On Windows, an initial WSL memory cap of 8 GB is reasonable; adjust after measurement. No local LLM is required.
 
-Proposed local ports: traffic gateway 8080, management backend 8081, dashboard 3000, AI gateway 8000, GateMart 8010, fault-api 9100, Grafana 3001, Prometheus 9090. Keep databases and messaging internal by default; bind development management ports to loopback.
+Proposed local ports: traffic gateway 8080, management API 8081, dashboard 3000, AI gateway 8000, GateMart 8010, fault-api 9100, Grafana 3001, Prometheus 9090. Keep databases and messaging internal by default; bind development management ports to loopback.
 
 After implementation, intended commands:
 
@@ -308,7 +308,7 @@ These commands are a proposed interface, not a working installation: the reposit
 |-------|--------------------------------------|---------------------------------------------------------------|
 | 1–2   | Go fundamentals and HTTP proxy       | One local upstream, integration tests                         |
 | 3–4   | Routing and streaming                | Multiple routes, limits, timeout tests                        |
-| 5–8   | Gin management backend               | PostgreSQL migrations, route CRUD, auth, tenant isolation     |
+| 5–8   | Gin management API               | PostgreSQL migrations, route CRUD, auth, tenant isolation     |
 | 9–10  | Configuration distribution           | Two replicas, version updates, outage recovery                |
 | 11–12 | Redis rate limits and load balancing | Shared quota and healthy upstream selection                   |
 | 13–14 | Resilience                           | Circuit breaker, bounded retries, failure tests               |
@@ -328,7 +328,7 @@ Ship the roadmap as small, tagged releases so that every stage is usable and rev
 |---------|--------------------------------------------------------------------------|
 | v0.1.0  | Go HTTP proxy MVP: one loopback upstream, limits, timeouts               |
 | v0.2.0  | Health and `/metrics` endpoints, file-based multi-route config, Docker; fault-api and GateMart demo upstreams |
-| v0.3.0  | Gin management backend: PostgreSQL, route CRUD, API keys, tenant isolation (password login was built early) |
+| v0.3.0  | Gin management API: PostgreSQL, route CRUD, API keys, tenant isolation (password login was built early) |
 | v0.4.0  | Configuration distribution over NATS, two gateway replicas               |
 | v0.5.0  | Gateway authentication (API keys, JWT) and Redis rate limiting           |
 | v0.6.0  | Load balancing, upstream health checks, circuit breaker, bounded retries |

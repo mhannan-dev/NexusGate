@@ -9,8 +9,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/auth"
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/store"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/auth"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/store"
 )
 
 // Creator is the generated query the seeder needs.

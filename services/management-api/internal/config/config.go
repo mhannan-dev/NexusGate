@@ -1,4 +1,4 @@
-// Package config reads control-plane settings from environment variables.
+// Package config reads management API settings from environment variables.
 package config
 
 import (

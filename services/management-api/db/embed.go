@@ -1,4 +1,4 @@
-// Package db holds the control plane's SQL migrations and sqlc query sources.
+// Package db holds the management API's SQL migrations and sqlc query sources.
 package db
 
 import "embed"

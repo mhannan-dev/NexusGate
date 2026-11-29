@@ -1,4 +1,4 @@
-module github.com/mhannan-dev/NexusGate/services/control-plane
+module github.com/mhannan-dev/NexusGate/services/management-api
 
 go 1.27.4
 

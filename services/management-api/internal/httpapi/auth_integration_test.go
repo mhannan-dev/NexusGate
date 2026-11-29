@@ -18,11 +18,11 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/auth"
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/database"
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/httpapi"
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/store"
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/users"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/auth"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/database"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/httpapi"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/store"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/users"
 )
 
 func TestPostgresPasswordLogin(t *testing.T) {

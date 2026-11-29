@@ -1,4 +1,4 @@
-# Brief: Connect the dashboard login to the control-plane API
+# Brief: Connect the dashboard login to the management API
 
 **Agent:** GitHub Copilot (coding agent through a GitHub issue, or agent mode in VS Code).
 **Directory:** `apps/dashboard/` only.
@@ -12,20 +12,20 @@ There is no OpenSpec change for this work yet. Treat the prompt below as its sco
 git -C E:/DockerProjects/NexusGate worktree add ../NexusGate-copilot -b feat/dashboard-login-api main
 ```
 
-Open `E:/DockerProjects/NexusGate-copilot` in VS Code. To test against a real API, run the control plane from the Claude Code worktree or start your own with `COMPOSE_PROJECT_NAME=nexusgate-copilot`, `NEXUSGATE_POSTGRES_PORT=55462` and `NEXUSGATE_CP_ADDR=127.0.0.1:8111`.
+Open `E:/DockerProjects/NexusGate-copilot` in VS Code. To test against a real API, run the management API from the Claude Code worktree or start your own with `COMPOSE_PROJECT_NAME=nexusgate-copilot`, `NEXUSGATE_POSTGRES_PORT=55462` and `NEXUSGATE_CP_ADDR=127.0.0.1:8111`.
 
 ## Prompt
 
 ```
-Connect the NexusGate dashboard's login page to the control-plane login API.
+Connect the NexusGate dashboard's login page to the management login API.
 
-Read first: AGENTS.md, services/control-plane/README.md (API section), and the existing files
+Read first: AGENTS.md, services/management-api/README.md (API section), and the existing files
 apps/dashboard/src/pages/Login.tsx, src/components/UserMenu.tsx, src/state/app.tsx and
 src/main.tsx.
 
 Requirements:
 - Change only apps/dashboard/.
-- Add a Vite dev-server proxy so requests to /api go to the control plane. Read the target from
+- Add a Vite dev-server proxy so requests to /api go to the management API. Read the target from
   an environment variable (default http://127.0.0.1:8081). Do not hard-code the API origin in
   components.
 - On submit, call POST /api/v1/auth/login with the email and password. On 200, keep the access
@@ -40,10 +40,10 @@ Requirements:
 - Keep the "Open dashboard preview" link working without a backend, using the existing mock data.
 
 Verify: npm ci and npm run build pass in apps/dashboard. In the pull request, describe how you
-tested login success, a wrong password and sign out against a running control plane.
+tested login success, a wrong password and sign out against a running management API.
 ```
 
 ## Done when
 
-- `npm run build` passes, and login, wrong-password and sign-out flows work against a running control plane.
+- `npm run build` passes, and login, wrong-password and sign-out flows work against a running management API.
 - The token is never written to `localStorage`, `sessionStorage` or logs.

@@ -2,14 +2,14 @@
 
 NexusGate is an early-stage, self-hosted API gateway project. Its goal is to provide one entry point for API services, with routing, traffic controls, configuration management, and observability.
 
-> **Project status:** v0.1.0 is the first release: a loopback-only Go reverse proxy. The management backend has its first feature, a password login API. The React dashboard is a UI prototype backed by mock data and is not connected to the management backend yet.
+> **Project status:** v0.1.0 is the first release: a loopback-only Go reverse proxy. The management API has its first feature, a password login API. The React dashboard is a UI prototype backed by mock data and is not connected to the management API yet.
 
 ## Repository layout
 
 | Path | Contents | Status |
 |---|---|---|
-| [`services/gateway`](services/gateway/) | Go traffic gateway, standard library only | v0.1.0: single-upstream reverse proxy |
-| [`services/control-plane`](services/control-plane/) | Go management backend: Gin, PostgreSQL, sqlc, goose | Login API |
+| [`services/gateway`](services/gateway/) | Go traffic gateway, standard library only | Routing from a JSON route file (v0.2.0 in progress) |
+| [`services/management-api`](services/management-api/) | Go management API: Gin, PostgreSQL, sqlc, goose | Login API |
 | [`services/ai-service`](services/ai-service/) | Python/FastAPI AI gateway | Planned (v1.x) |
 | [`apps/dashboard`](apps/dashboard/) | React management dashboard | UI prototype with mock data |
 | [`examples/`](examples/) | Demo upstreams that run behind the gateway: GateMart (Laravel marketplace) and fault-api | Planned |
@@ -53,8 +53,8 @@ precedence. Busy listeners are left alone and reported as errors.
 The gateway uses `NEXUSGATE_CONFIG` (default
 `services/gateway/routes.example.json`), with relative paths resolved from the
 repository root. Configure upstreams in that file separately; the runner does not
-start demo upstreams or connect the dashboard prototype to the API. The API command
-is found under `services/management-api` when available, otherwise `services/control-plane`.
+start demo upstreams or connect the dashboard prototype to the API. The API is built
+from `services/management-api`.
 
 `-SkipDatabase` uses an existing `NEXUSGATE_DATABASE_URL` without any Docker command.
 `-Check` validates configuration syntax and prerequisites without starting or
@@ -98,31 +98,31 @@ npm run build
 
 The build output is written to `apps/dashboard/dist/`.
 
-### Control-plane login API
+### Management API login API
 
-The management backend provides `POST /api/v1/auth/login` and `GET /api/v1/auth/me`, backed by PostgreSQL. It needs Go 1.27+ and Docker for the database:
+The management API provides `POST /api/v1/auth/login` and `GET /api/v1/auth/me`, backed by PostgreSQL. It needs Go 1.27+ and Docker for the database:
 
 ```powershell
 docker compose up -d postgres
-cd services/control-plane
+cd services/management-api
 $env:NEXUSGATE_DATABASE_URL = 'postgres://nexusgate:nexusgate@127.0.0.1:55432/nexusgate?sslmode=disable'
 $env:NEXUSGATE_JWT_SECRET = '<at least 32 random characters>'
-go run ./cmd/control-plane migrate
-go run ./cmd/control-plane seed     # prints a generated admin password once
-go run ./cmd/control-plane serve    # http://127.0.0.1:8081
+go run ./cmd/management-api migrate
+go run ./cmd/management-api seed     # prints a generated admin password once
+go run ./cmd/management-api serve    # http://127.0.0.1:8081
 ```
 
-See [`services/control-plane/README.md`](services/control-plane/README.md) for request examples, error codes and security notes.
+See [`services/management-api/README.md`](services/management-api/README.md) for request examples, error codes and security notes.
 
 ## Planned architecture
 
-The architecture below describes the project direction. Today only the traffic gateway (routing from a JSON file) and the management backend's login API exist.
+The architecture below describes the project direction. Today only the traffic gateway (routing from a JSON file) and the management API's login API exist.
 
 ```mermaid
 flowchart LR
     Client[API clients] --> Gateway[Go gateway]
     Gateway[Go traffic gateway] --> Upstream[Upstream APIs]
-    Dashboard[React dashboard] --> Control[Go management backend]
+    Dashboard[React dashboard] --> Control[Go management API]
     Control --> Postgres[(PostgreSQL)]
     Control --> NATS[NATS JetStream]
     NATS --> Gateway
@@ -130,14 +130,14 @@ flowchart LR
 ```
 
 - **Traffic gateway:** Go standard library HTTP proxy for routing and request handling.
-- **Management backend:** Go, Gin, PostgreSQL, and sqlc for managing tenants, routes, keys, and gateway configuration.
+- **Management API:** Go, Gin, PostgreSQL, and sqlc for managing tenants, routes, keys, and gateway configuration.
 - **Planned extensions:** Redis-backed rate limits, NATS-based configuration distribution, OpenTelemetry, and later Python/FastAPI AI and MCP gateway capabilities.
 
 The broader vision, proposed data model, security requirements, and roadmap are in [`NexusGate.md`](NexusGate.md).
 
 ## Data model
 
-NexusGate is multi-tenant: one installation serves several client companies, called **organizations**. Each organization has its own users (through memberships), routes, consumers, API keys, policies, audit log and usage. Every tenant-owned table carries `organization_id`, and every control-plane query is scoped by it.
+NexusGate is multi-tenant: one installation serves several client companies, called **organizations**. Each organization has its own users (through memberships), routes, consumers, API keys, policies, audit log and usage. Every tenant-owned table carries `organization_id`, and every management API query is scoped by it.
 
 Only `users` exists today (migration `00001_create_users.sql`). The rest is the planned model from [`NexusGate.md`](NexusGate.md) section 6, mostly arriving in v0.3.0.
 
@@ -301,18 +301,18 @@ What this gives in practice:
 
 ## Roadmap
 
-Control-plane password login was built ahead of v0.3.0.
+Management API password login was built ahead of v0.3.0.
 
 | Milestone | Scope | Status |
 |---|---|---|
 | v0.1.0 | Go HTTP proxy: one loopback upstream, request limits, timeouts, and tests | Released |
 | v0.2.0 | Health and metrics endpoints, multi-route configuration, Docker, demo upstreams (GateMart, fault-api) | Planned |
-| v0.3.0 | Management backend with PostgreSQL, route management, and API keys | Login done; rest planned |
+| v0.3.0 | Management API with PostgreSQL, route management, and API keys | Login done; rest planned |
 | v0.4.0 | Versioned configuration distribution over NATS | Planned |
 | v0.5.0 | Authentication and Redis-backed rate limiting | Planned |
 | v0.6.0 | Load balancing and resilience features | Planned |
 | v0.7.0 | Distributed tracing and operational metrics | Planned |
-| v0.8.0 | Connect the dashboard to the control-plane API | Planned |
+| v0.8.0 | Connect the dashboard to the management API | Planned |
 | Later | AI/MCP gateway capabilities and deployment hardening | Planned |
 
 Release notes are tracked in [`CHANGELOG.md`](CHANGELOG.md).

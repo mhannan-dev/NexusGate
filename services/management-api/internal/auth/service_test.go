@@ -12,8 +12,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/auth"
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/store"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/auth"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/store"
 )
 
 type serviceStore struct {

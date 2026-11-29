@@ -1,10 +1,10 @@
-// Command control-plane runs the NexusGate management API.
+// Command management-api runs the NexusGate management API.
 //
 // Usage:
 //
-//	control-plane migrate   apply database migrations
-//	control-plane seed      create the initial admin user
-//	control-plane serve     start the HTTP API
+//	management-api migrate   apply database migrations
+//	management-api seed      create the initial admin user
+//	management-api serve     start the HTTP API
 package main
 
 import (
@@ -20,15 +20,15 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/auth"
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/config"
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/database"
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/httpapi"
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/store"
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/users"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/auth"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/config"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/database"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/httpapi"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/store"
+	"github.com/mhannan-dev/NexusGate/services/management-api/internal/users"
 )
 
-const usage = `usage: control-plane <command>
+const usage = `usage: management-api <command>
 
 commands:
   migrate   apply database migrations
@@ -133,7 +133,7 @@ func runServe(ctx context.Context, log *slog.Logger) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Info("control plane listening", "addr", srvCfg.Addr)
+		log.Info("management API listening", "addr", srvCfg.Addr)
 		errCh <- srv.ListenAndServe()
 	}()
 

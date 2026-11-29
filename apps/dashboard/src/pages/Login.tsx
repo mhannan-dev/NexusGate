@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, Network, ShieldCheck } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { AuthApiError, AuthNetworkError, AuthResponseError, loadCurrentUser, login } from "../api/auth";
 import { useApp } from "../state/app";
 
 function Logo() {
@@ -17,11 +18,55 @@ function Logo() {
 
 export function Login() {
   const [passwordVisible, setPasswordVisible] = useState(false);
-  const { showToast } = useApp();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { showToast, storeAccessToken, setAuthenticatedUser, enterPreviewMode, clearSession } = useApp();
+  const navigate = useNavigate();
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    showToast("Authentication is not connected yet. This is a UI preview; no credentials were sent.", "warning");
+    const formData = new FormData(event.currentTarget);
+    const email = String(formData.get("email") ?? "").trim();
+    const password = String(formData.get("password") ?? "");
+
+    setIsSubmitting(true);
+    try {
+      const { accessToken, expiresInSeconds } = await login(email, password);
+      storeAccessToken(accessToken, expiresInSeconds);
+
+      const user = await loadCurrentUser(accessToken);
+      setAuthenticatedUser(user);
+      navigate("/dashboard", { replace: true });
+    } catch (error) {
+      clearSession();
+
+      if (error instanceof AuthNetworkError || (error instanceof AuthApiError && error.status === 502)) {
+        showToast("Unable to reach the management API. Check that it is running and try again.", "error");
+      } else if (error instanceof AuthApiError && error.endpoint === "login") {
+        switch (error.code) {
+          case "invalid_credentials":
+            showToast("Invalid email or password.", "error");
+            break;
+          case "account_disabled":
+            showToast("This account is disabled. Contact an administrator.", "error");
+            break;
+          case "invalid_request":
+            showToast("Check your email and password, then try again.", "warning");
+            break;
+          default:
+            showToast(error.message || "Sign-in failed. Please try again.", "error");
+        }
+      } else if (error instanceof AuthApiError && error.endpoint === "me") {
+        showToast("Sign-in succeeded, but the management API could not load your account. Please sign in again.", "error");
+      } else if (error instanceof AuthResponseError) {
+        showToast(error.message, "error");
+      } else if (error instanceof AuthApiError) {
+        showToast(error.message || "Sign-in failed. Please try again.", "error");
+      } else {
+        showToast("An unexpected error occurred while signing in.", "error");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -119,17 +164,21 @@ export function Login() {
 
             <button
               type="submit"
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+              disabled={isSubmitting}
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Sign in
-              <ArrowRight size={16} aria-hidden />
+              {isSubmitting ? "Signing in..." : "Sign in"}
+              {!isSubmitting && <ArrowRight size={16} aria-hidden />}
             </button>
           </form>
 
-
           <div className="mt-8 border-t border-slate-200 pt-6 text-center">
             <p className="text-sm text-slate-500">Just exploring?</p>
-            <Link to="/dashboard" className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:text-blue-800">
+            <Link
+              to="/dashboard"
+              onClick={enterPreviewMode}
+              className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:text-blue-800"
+            >
               Open dashboard preview <ArrowRight size={15} aria-hidden />
             </Link>
           </div>

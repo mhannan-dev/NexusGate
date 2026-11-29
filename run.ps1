@@ -272,6 +272,8 @@ function Invoke-DevelopmentStack {
     Set-DevelopmentVariable 'COMPOSE_PROJECT_NAME' $project
     Set-DevelopmentVariable 'NEXUSGATE_POSTGRES_PORT' ([string]$databasePort)
     Set-DevelopmentVariable 'NEXUSGATE_CP_ADDR' $apiAddress
+    # The dashboard's Vite proxy sends /api to the management API started by this run.
+    Set-DevelopmentVariable 'NEXUSGATE_MANAGEMENT_API_URL' "http://$apiAddress"
     Set-DevelopmentVariable 'NEXUSGATE_DATABASE_URL' (Get-DevelopmentSetting 'NEXUSGATE_DATABASE_URL' "postgres://nexusgate:nexusgate@127.0.0.1:$databasePort/nexusgate?sslmode=disable")
     Set-DevelopmentVariable 'NEXUSGATE_LISTEN_ADDR' $gatewayAddress
     $routeFile = Get-DevelopmentSetting 'NEXUSGATE_CONFIG' 'services/gateway/routes.example.json'

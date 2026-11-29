@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { NavLink } from "react-router";
 import { Check, Eye, EyeOff, Info, Monitor, X } from "lucide-react";
 import { useApp, type Profile } from "../state/app";
@@ -35,17 +35,27 @@ function AccountShell({ children }: { children: ReactNode }) {
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function AccountProfile() {
-  const { profile, updateProfile, showToast, org } = useApp();
-  const [form, setForm] = useState<Profile>(profile);
+  const { profile, authenticatedUser, updateProfile, showToast, org } = useApp();
+  const currentProfile = authenticatedUser
+    ? { ...profile, name: authenticatedUser.name, email: authenticatedUser.email }
+    : profile;
+  const isReadOnly = authenticatedUser !== null;
+  const [form, setForm] = useState<Profile>(currentProfile);
   const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    setForm(currentProfile);
+    setSubmitted(false);
+  }, [profile, authenticatedUser]);
 
   const nameError = form.name.trim().length < 2 ? "Enter your full name" : undefined;
   const emailError = !emailPattern.test(form.email) ? "Enter a valid email address" : undefined;
-  const dirty = JSON.stringify(form) !== JSON.stringify(profile);
-  const emailChanged = form.email !== profile.email;
+  const dirty = !isReadOnly && JSON.stringify(form) !== JSON.stringify(profile);
+  const emailChanged = !isReadOnly && form.email !== profile.email;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     setSubmitted(true);
     if (nameError || emailError) {
       showToast("Fix the highlighted fields before saving.", "error");
@@ -60,48 +70,82 @@ export function AccountProfile() {
     <AccountShell>
       <Card>
         <form onSubmit={submit} noValidate>
+          {isReadOnly && (
+            <p className="border-b border-line bg-subtle/60 px-5 py-3 text-sm text-muted">
+              Profile changes are not saved to the management API yet.
+            </p>
+          )}
           <div className="flex items-center gap-4 border-b border-line px-5 py-5">
             <Avatar name={form.name || profile.name} size="lg" />
             <div className="min-w-0">
               <p className="truncate text-base font-semibold text-fg">{form.name || "—"}</p>
               <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-muted">
-                <Badge tone="accent">{profile.role}</Badge>
-                <span>in {org}</span>
+                {authenticatedUser ? (
+                  <Badge tone="accent">{authenticatedUser.status}</Badge>
+                ) : (
+                  <>
+                    <Badge tone="accent">{profile.role}</Badge>
+                    <span>in {org}</span>
+                  </>
+                )}
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-5 px-5 py-5 sm:grid-cols-2">
             <Field label="Full name" error={submitted ? nameError : undefined}>
-              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoComplete="name" />
+              <Input
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                autoComplete="name"
+                readOnly={isReadOnly}
+                className={isReadOnly ? "cursor-not-allowed bg-subtle text-muted" : undefined}
+              />
             </Field>
             <Field
               label="Email address"
               error={submitted ? emailError : undefined}
-              hint={emailChanged && !emailError ? "We will send a confirmation link to the new address before switching." : "Used for sign-in and security alerts."}
+              hint={isReadOnly ? undefined : emailChanged && !emailError ? "We will send a confirmation link to the new address before switching." : "Used for sign-in and security alerts."}
             >
-              <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value.trim() })} autoComplete="email" />
+              <Input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value.trim() })}
+                autoComplete="email"
+                readOnly={isReadOnly}
+                className={isReadOnly ? "cursor-not-allowed bg-subtle text-muted" : undefined}
+              />
             </Field>
-            <Field label="Role" hint="Only an organization owner can change roles.">
-              <Input value={profile.role} disabled className="cursor-not-allowed bg-subtle text-muted" />
-            </Field>
-            <Field label="Time zone" hint="Used for timestamps in charts and the audit log.">
-              <Select value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })}>
-                {timezones.map((tz) => (
-                  <option key={tz}>{tz}</option>
-                ))}
-              </Select>
-            </Field>
+            {authenticatedUser ? (
+              <Field label="Account status">
+                <Input value={authenticatedUser.status} readOnly className="cursor-not-allowed bg-subtle text-muted" />
+              </Field>
+            ) : (
+              <>
+                <Field label="Role" hint="Only an organization owner can change roles.">
+                  <Input value={profile.role} disabled className="cursor-not-allowed bg-subtle text-muted" />
+                </Field>
+                <Field label="Time zone" hint="Used for timestamps in charts and the audit log.">
+                  <Select value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })}>
+                    {timezones.map((tz) => (
+                      <option key={tz}>{tz}</option>
+                    ))}
+                  </Select>
+                </Field>
+              </>
+            )}
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-line px-5 py-4">
-            <Button disabled={!dirty} onClick={() => { setForm(profile); setSubmitted(false); }}>
-              Discard
-            </Button>
-            <Button type="submit" variant="primary" disabled={!dirty}>
-              Save changes
-            </Button>
-          </div>
+          {!isReadOnly && (
+            <div className="flex justify-end gap-2 border-t border-line px-5 py-4">
+              <Button disabled={!dirty} onClick={() => { setForm(profile); setSubmitted(false); }}>
+                Discard
+              </Button>
+              <Button type="submit" variant="primary" disabled={!dirty}>
+                Save changes
+              </Button>
+            </div>
+          )}
         </form>
       </Card>
     </AccountShell>

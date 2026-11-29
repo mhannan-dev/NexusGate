@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
+import type { AuthenticatedUser } from "../api/auth";
 import {
   apiKeys as initialKeys,
   configVersions as initialVersions,
@@ -83,6 +84,17 @@ interface AppState {
   rollback: (version: number) => void;
   /** Shows a toastr-style notification. Defaults to a success toast. */
   showToast: (message: string, type?: ToastType) => void;
+  accessToken: string | null;
+  accessTokenDeadline: number | null;
+  authenticatedUser: AuthenticatedUser | null;
+  previewMode: boolean;
+  sessionExpired: boolean;
+  storeAccessToken: (token: string, expiresInSeconds: number) => void;
+  setAuthenticatedUser: (user: AuthenticatedUser) => void;
+  enterPreviewMode: () => void;
+  clearSession: () => void;
+  expireSession: () => void;
+  clearSessionExpired: () => void;
   profile: Profile;
   updateProfile: (profile: Profile) => void;
   sessions: Session[];
@@ -114,6 +126,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [replicas, setReplicas] = useState(initialReplicas);
   const [profile, setProfile] = useState(initialProfile);
   const [sessions, setSessions] = useState(initialSessions);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [accessTokenDeadline, setAccessTokenDeadline] = useState<number | null>(null);
+  const [authenticatedUser, setAuthenticatedUserState] = useState<AuthenticatedUser | null>(null);
+  const [previewMode, setPreviewMode] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -127,6 +144,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const showToast = useCallback((message: string, type: ToastType = "success") => {
     toast[type](message);
   }, []);
+
+  const storeAccessToken = useCallback((token: string, expiresInSeconds: number) => {
+    setAccessToken(token);
+    setAccessTokenDeadline(Date.now() + expiresInSeconds * 1000);
+    setPreviewMode(false);
+    setSessionExpired(false);
+  }, []);
+
+  const enterPreviewMode = useCallback(() => setPreviewMode(true), []);
+
+  const clearSession = useCallback(() => {
+    setAccessToken(null);
+    setAccessTokenDeadline(null);
+    setAuthenticatedUserState(null);
+    setPreviewMode(false);
+    setSessionExpired(false);
+  }, []);
+
+  const expireSession = useCallback(() => {
+    setAccessToken(null);
+    setAccessTokenDeadline(null);
+    setAuthenticatedUserState(null);
+    setPreviewMode(false);
+    setSessionExpired(true);
+  }, []);
+
+  const clearSessionExpired = useCallback(() => setSessionExpired(false), []);
+
+  useEffect(() => {
+    if (!accessToken || accessTokenDeadline === null) return;
+
+    const delay = accessTokenDeadline - Date.now();
+    if (!Number.isFinite(delay) || delay <= 0) {
+      expireSession();
+      return;
+    }
+
+    // setTimeout fires at once for delays above 2^31-1 ms (about 24.8 days); clamp long TTLs.
+    const timerId = window.setTimeout(expireSession, Math.min(delay, 2_147_483_647));
+    return () => window.clearTimeout(timerId);
+  }, [accessToken, accessTokenDeadline, expireSession]);
 
   const addDraft = useCallback((description: string) => {
     setDrafts((d) => [...d, { id: crypto.randomUUID(), description }]);
@@ -203,13 +261,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
       publish,
       rollback,
       showToast,
+      accessToken,
+      accessTokenDeadline,
+      authenticatedUser,
+      previewMode,
+      sessionExpired,
+      storeAccessToken,
+      setAuthenticatedUser: setAuthenticatedUserState,
+      enterPreviewMode,
+      clearSession,
+      expireSession,
+      clearSessionExpired,
       profile,
       updateProfile: setProfile,
       sessions,
       endSession: (id) => setSessions((ss) => ss.filter((s) => s.id !== id || s.current)),
       endOtherSessions: () => setSessions((ss) => ss.filter((s) => s.current)),
     }),
-    [theme, org, routes, saveRoute, toggleRoute, keys, drafts, versions, replicas, publish, rollback, showToast, profile, sessions],
+    [
+      theme,
+      org,
+      routes,
+      saveRoute,
+      toggleRoute,
+      keys,
+      drafts,
+      versions,
+      replicas,
+      publish,
+      rollback,
+      showToast,
+      accessToken,
+      accessTokenDeadline,
+      authenticatedUser,
+      previewMode,
+      sessionExpired,
+      storeAccessToken,
+      enterPreviewMode,
+      clearSession,
+      expireSession,
+      clearSessionExpired,
+      profile,
+      sessions,
+    ],
   );
 
   return (

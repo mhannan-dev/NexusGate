@@ -3,7 +3,7 @@
 **Agent:** Codex.
 **Change:** `openspec/changes/add-gateway-health-and-metrics`.
 **Directory:** `services/gateway/` only, plus the documentation files named in task 3.1.
-**Order:** Tasks 1.1 and 2.1 can start now. Task 2.2 needs route ids from `add-gateway-route-config` task 2.1, which Claude Code is implementing on `main`; rebase onto `main` once that lands. Finish your current branches first.
+**Order:** All tasks can start now: `add-gateway-route-config` is on `main` (commit `c7bce61`), so route ids are available for task 2.2. Start from the current `main`.
 
 ## Setup
 
@@ -41,11 +41,18 @@ Constraints:
   flushing still work; the existing streaming and idle-timeout tests must keep passing.
 - Every scenario in the spec needs a test.
 
-Order:
-1. Tasks 1.1 and 2.1 now, one commit each.
-2. Task 2.2 after add-gateway-route-config task 2.1 is on main: git rebase main, then read route ids
-   from the request context the way internal/proxy does after that change.
-3. Tasks 3.1 and 3.2.
+Route ids (task 2.2), now on main:
+- The wrapper runs outside proxy.Handler.ServeHTTP, so it cannot read the route that ServeHTTP
+  stores in the request context. Use the exported method (*proxy.Handler).Route(r), which matches
+  the same table without allocating; nil means "unmatched".
+- Inside internal/proxy (error handler, idle-body watcher), use proxy.RouteFromContext(ctx).
+- Handler.Route currently still matches paths that ServeHTTP rejects with 400 for dot segments
+  (for example /orders/a/../b). Make it return nil for those, with a test, so requests rejected
+  before routing are counted as "unmatched".
+- Use NEXUSGATE_LISTEN_ADDR from internal/config as the traffic address the admin address must
+  differ from.
+
+Order: tasks 1.1, 2.1, 2.2, 3.1, 3.2, one commit each.
 
 After each task run its verification and mark it [x]. Before finishing, run in services/gateway:
 gofmt -l . (prints nothing), go vet ./..., golangci-lint run ./..., go test -race -count=1 ./...,

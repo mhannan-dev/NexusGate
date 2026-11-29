@@ -1,18 +1,18 @@
 # Brief: fault-api demo upstream (v0.2.0)
 
-**Agent:** OpenCode.
+**Agent:** GitHub Copilot (agent mode in VS Code, or the Copilot coding agent through a GitHub issue).
 **Change:** `openspec/changes/add-fault-api-and-container-stack`, tasks 1.1–1.2 only.
 **Directory:** `examples/fault-api/` and one line in `go.work`.
-**Order:** After GateMart task 2.1 is committed. The Docker and Compose tasks (2.x, 3.x) come later, once the gateway route config, the health endpoints and the management-api rename are on `main`.
+**Order:** Can start now; it does not depend on any other open branch. The Docker and Compose tasks (2.x, 3.x) come later, once the gateway health endpoints and the management-api rename are on `main`.
 
 ## Setup
 
 ```bash
-git -C E:/DockerProjects/NexusGate worktree add ../NexusGate-opencode-fault -b feat/fault-api main
-cd E:/DockerProjects/NexusGate-opencode-fault
+git -C E:/DockerProjects/NexusGate worktree add ../NexusGate-copilot-fault -b feat/fault-api-1.1-1.2 main
+cd E:/DockerProjects/NexusGate-copilot-fault
 ```
 
-No database needed. Tests use `httptest`; a manual run listens on `127.0.0.1:9100`.
+Open that folder in its own VS Code window. No database needed. Tests use `httptest`; a manual run listens on `127.0.0.1:9100`. The Copilot coding agent (cloud) skips this block.
 
 ## Prompt
 

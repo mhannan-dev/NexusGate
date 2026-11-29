@@ -6,12 +6,13 @@ Each brief is a ready-to-paste prompt for one coding agent. Every brief points t
 
 | Brief | Suggested agent | Directory | Status |
 |---|---|---|---|
-| [gatemart-application-setup.md](gatemart-application-setup.md) | OpenCode | `examples/gatemart/` | In progress (tasks 1.1–1.3 done, 2.1 next) |
-| [dashboard-login-api-connection.md](dashboard-login-api-connection.md) | GitHub Copilot | `apps/dashboard/` | In progress |
-| [gateway-health-and-metrics.md](gateway-health-and-metrics.md) | Codex | `services/gateway/` | Ready (v0.2.0); task 2.2 waits for route config |
-| [fault-api.md](fault-api.md) | OpenCode | `examples/fault-api/` | Ready after GateMart 2.1 (v0.2.0) |
+| [gateway-health-and-metrics.md](gateway-health-and-metrics.md) | Codex | `services/gateway/` | Ready now (v0.2.0) |
+| [fault-api.md](fault-api.md) | GitHub Copilot | `examples/fault-api/` | Ready now (v0.2.0), tasks 1.1–1.2 |
+| [gatemart-apis.md](gatemart-apis.md) | OpenCode | `examples/gatemart/` | Ready now, tasks 3.1–3.2 on the existing GateMart branch |
+| [gatemart-application-setup.md](gatemart-application-setup.md) | OpenCode | `examples/gatemart/` | Tasks 1.1–2.1 done, awaiting review |
+| [dashboard-login-api-connection.md](dashboard-login-api-connection.md) | GitHub Copilot | `apps/dashboard/` | Done, awaiting review |
 
-The gateway route table (`add-gateway-route-config`) is implemented by Claude Code on `main`. Codex's metrics work also touches `services/gateway`, so it rebases onto `main` before task 2.2. Completed briefs (gateway v0.1.0, control-plane integration test) were removed; their changes are archived under `openspec/changes/archive/`.
+The gateway route table (`add-gateway-route-config`) and the Windows runner (`run.ps1`) are on `main`. The fault-api Docker and Compose tasks (2.x, 3.x) wait for the gateway health endpoints and the management-api rename. Completed briefs are removed once their changes are archived under `openspec/changes/archive/`.
 
 ## How to hand a brief to each tool
 

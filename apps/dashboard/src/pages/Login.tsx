@@ -19,7 +19,7 @@ function Logo() {
 export function Login() {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { showToast, storeAccessToken, setAuthenticatedUser, enterPreviewMode, clearSession, expireSession } = useApp();
+  const { showToast, storeAccessToken, setAuthenticatedUser, enterPreviewMode, clearSession } = useApp();
   const navigate = useNavigate();
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -37,15 +37,10 @@ export function Login() {
       setAuthenticatedUser(user);
       navigate("/dashboard", { replace: true });
     } catch (error) {
-      if (error instanceof AuthApiError && error.endpoint === "me" && error.status === 401) {
-        expireSession();
-        return;
-      }
-
       clearSession();
 
       if (error instanceof AuthNetworkError || (error instanceof AuthApiError && error.status === 502)) {
-        showToast("Unable to reach the control plane. Check that it is running and try again.", "error");
+        showToast("Unable to reach the management API. Check that it is running and try again.", "error");
       } else if (error instanceof AuthApiError && error.endpoint === "login") {
         switch (error.code) {
           case "invalid_credentials":
@@ -61,7 +56,7 @@ export function Login() {
             showToast(error.message || "Sign-in failed. Please try again.", "error");
         }
       } else if (error instanceof AuthApiError && error.endpoint === "me") {
-        showToast("Sign-in succeeded, but the control plane could not load your account. Please sign in again.", "error");
+        showToast("Sign-in succeeded, but the management API could not load your account. Please sign in again.", "error");
       } else if (error instanceof AuthResponseError) {
         showToast(error.message, "error");
       } else if (error instanceof AuthApiError) {

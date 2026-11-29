@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => {
       port: 3000,
       proxy: {
         "/api": {
-          target: env.NEXUSGATE_CONTROL_PLANE_URL || "http://127.0.0.1:8081",
+          target: env.NEXUSGATE_MANAGEMENT_API_URL || "http://127.0.0.1:8081",
           changeOrigin: true,
         },
       },

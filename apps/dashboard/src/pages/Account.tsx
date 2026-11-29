@@ -72,7 +72,7 @@ export function AccountProfile() {
         <form onSubmit={submit} noValidate>
           {isReadOnly && (
             <p className="border-b border-line bg-subtle/60 px-5 py-3 text-sm text-muted">
-              Profile changes are not saved to the control plane yet.
+              Profile changes are not saved to the management API yet.
             </p>
           )}
           <div className="flex items-center gap-4 border-b border-line px-5 py-5">

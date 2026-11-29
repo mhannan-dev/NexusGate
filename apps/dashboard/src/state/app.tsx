@@ -181,7 +181,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const timerId = window.setTimeout(expireSession, delay);
+    // setTimeout fires at once for delays above 2^31-1 ms (about 24.8 days); clamp long TTLs.
+    const timerId = window.setTimeout(expireSession, Math.min(delay, 2_147_483_647));
     return () => window.clearTimeout(timerId);
   }, [accessToken, accessTokenDeadline, expireSession]);
 

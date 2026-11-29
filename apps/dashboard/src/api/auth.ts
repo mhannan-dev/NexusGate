@@ -24,7 +24,7 @@ export class AuthApiError extends Error {
 
 export class AuthNetworkError extends Error {
   constructor() {
-    super("Could not reach the control plane.");
+    super("Could not reach the management API.");
     this.name = "AuthNetworkError";
   }
 }
@@ -69,12 +69,12 @@ async function requestJson(
       endpoint,
       response.status,
       typeof error?.code === "string" ? error.code : "",
-      typeof error?.message === "string" ? error.message : "The control plane rejected the request.",
+      typeof error?.message === "string" ? error.message : "The management API rejected the request.",
     );
   }
 
   if (!isRecord(payload)) {
-    throw new AuthResponseError("The control plane returned an invalid response.");
+    throw new AuthResponseError("The management API returned an invalid response.");
   }
 
   return payload;
@@ -95,7 +95,7 @@ export async function login(email: string, password: string): Promise<LoginResul
     !Number.isFinite(payload.expires_in) ||
     payload.expires_in <= 0
   ) {
-    throw new AuthResponseError("The control plane returned an invalid login response.");
+    throw new AuthResponseError("The management API returned an invalid login response.");
   }
 
   return { accessToken: payload.access_token, expiresInSeconds: payload.expires_in };
@@ -112,7 +112,7 @@ export async function loadCurrentUser(accessToken: string): Promise<Authenticate
     typeof user.name !== "string" ||
     typeof user.status !== "string"
   ) {
-    throw new AuthResponseError("The control plane returned an invalid user profile.");
+    throw new AuthResponseError("The management API returned an invalid user profile.");
   }
 
   return { id: user.id, email: user.email, name: user.name, status: user.status };

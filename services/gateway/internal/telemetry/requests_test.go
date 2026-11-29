@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -263,5 +264,33 @@ func TestIdleStreamCountsOneUpstreamError(t *testing.T) {
 	}
 	if got := matchingSample(t, m, "nexusgate_requests_total", requestLabels("orders", "GET", "2xx")).counter; got != 1 {
 		t.Fatalf("aborted stream requests: %v", got)
+	}
+}
+
+func TestClientGoneBeforeResponseIsNotASuccess(t *testing.T) {
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer upstream.Close()
+	defer close(release)
+	m, handler := instrumented(t, upstream.URL, nil)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	req := httptest.NewRequest(http.MethodGet, "/orders/1", nil).WithContext(ctx)
+	time.AfterFunc(50*time.Millisecond, cancel)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, req)
+
+	if got := matchingSample(t, m, "nexusgate_requests_total", requestLabels("orders", "GET", "4xx")).counter; got != 1 {
+		t.Fatalf("client-gone request counted %v times as 4xx, want 1", got)
+	}
+	for _, s := range samples(t, m, "nexusgate_requests_total") {
+		if s.labels["status_class"] == "2xx" {
+			t.Fatalf("client-gone request was counted as a success: %v", s.labels)
+		}
 	}
 }

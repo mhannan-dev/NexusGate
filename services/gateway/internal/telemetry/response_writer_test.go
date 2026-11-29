@@ -81,9 +81,16 @@ func TestMethodAndStatusNormalization(t *testing.T) {
 		}
 	}
 	for status, want := range map[int]string{0: "2xx", 101: "1xx", 200: "2xx", 302: "3xx", 404: "4xx", 502: "5xx", 799: "5xx"} {
-		if got := statusClass(status); got != want {
+		if got := statusClass(status, false); got != want {
 			t.Errorf("status %d: %s, want %s", status, got, want)
 		}
+	}
+	// A client that left before anything was written is not a success; a written status wins.
+	if got := statusClass(0, true); got != "4xx" {
+		t.Errorf("client gone before a response: %s, want 4xx", got)
+	}
+	if got := statusClass(200, true); got != "2xx" {
+		t.Errorf("client gone after a 200: %s, want 2xx", got)
 	}
 	m := New()
 	m.UpstreamError(nil, "arbitrary error text")

@@ -22,7 +22,7 @@ func (m *Metrics) Wrap(next RoutedHandler) http.Handler {
 		m.inFlight.Inc()
 		defer func() {
 			m.inFlight.Dec()
-			class := statusClass(writer.status)
+			class := statusClass(writer.status, r.Context().Err() != nil)
 			m.requests.WithLabelValues(route, method, class).Inc()
 			m.duration.WithLabelValues(route, method, class).Observe(time.Since(started).Seconds())
 		}()
@@ -54,8 +54,15 @@ func normalizeMethod(method string) string {
 	}
 }
 
-func statusClass(status int) string {
+// statusClass maps the status the handler wrote to its class. When nothing was written, net/http
+// sends 200 for a handler that simply returned; but if the client had already gone, nothing was
+// sent at all, so the request counts as a client-side failure (like nginx's 499) rather than a
+// success.
+func statusClass(status int, clientGone bool) string {
 	if status == 0 {
+		if clientGone {
+			return "4xx"
+		}
 		status = http.StatusOK
 	}
 	class := status / 100

@@ -17,6 +17,7 @@ import (
 
 	"github.com/mhannan-dev/NexusGate/services/gateway/internal/proxy"
 	"github.com/mhannan-dev/NexusGate/services/gateway/internal/routing"
+	"github.com/mhannan-dev/NexusGate/services/gateway/internal/telemetry"
 )
 
 // upstream is a test server that records every request it receives.
@@ -80,7 +81,10 @@ func newRoutedGateway(t testing.TB, routesJSON string, adjust func(*proxy.Option
 	if adjust != nil {
 		adjust(&opts)
 	}
-	gw := httptest.NewServer(proxy.New(opts))
+	metrics := telemetry.New()
+	opts.ObserveUpstreamError = metrics.UpstreamError
+	handler := proxy.New(opts)
+	gw := httptest.NewServer(metrics.Wrap(handler))
 	t.Cleanup(gw.Close)
 	return gw.URL
 }
@@ -646,5 +650,25 @@ func TestRouteAvailableToWrappingHandlers(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("wrapping handler did not finish")
+	}
+}
+
+func TestRouteRejectsDotSegmentsWithoutAllocatingNormalLookup(t *testing.T) {
+	table, err := routing.Parse(strings.NewReader(`{"routes":[{"id":"orders","path_prefix":"/orders","upstream":"http://127.0.0.1:9000"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := proxy.New(proxy.DefaultOptions(table, nil))
+	for _, path := range []string{"/orders/a/../b", "/orders/./b", "/orders/%2e%2e/b", "/orders/a%2f..%2fb"} {
+		if got := h.Route(httptest.NewRequest(http.MethodGet, path, nil)); got != nil {
+			t.Errorf("Route(%s) = %s, want nil", path, got.ID)
+		}
+	}
+	r := httptest.NewRequest(http.MethodGet, "/orders/1", nil)
+	if got := h.Route(r); got == nil || got.ID != "orders" {
+		t.Fatal("normal route did not match")
+	}
+	if allocs := testing.AllocsPerRun(100, func() { _ = h.Route(r) }); allocs != 0 {
+		t.Fatalf("Route allocates %v times, want 0", allocs)
 	}
 }

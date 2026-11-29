@@ -7,7 +7,7 @@
 ## 2. Metrics
 
 - [x] 2.1 Add `prometheus/client_golang` and `internal/telemetry` with a dedicated registry, the four gateway metrics, runtime and process collectors, and `/metrics` on the admin listener. Verify with a test that scrapes `/metrics` and finds every metric name.
-- [ ] 2.2 Instrument the proxy: the request wrapper with a status-capturing, flush-preserving `ResponseWriter`, route ids from routing (`unmatched` when none), method and status-class normalization, and upstream-error kinds from the error handler and idle watcher. Requires `add-gateway-route-config` task 2.1. Verify with tests for each metric scenario, the bounded-label scenarios (1,000 paths, method `FOO`), and that the existing streaming test still delivers the first chunk early.
+- [x] 2.2 Instrument the proxy: the request wrapper with a status-capturing, flush-preserving `ResponseWriter`, route ids from routing (`unmatched` when none), method and status-class normalization, and upstream-error kinds from the error handler and idle watcher. Requires `add-gateway-route-config` task 2.1. Verify with tests for each metric scenario, the bounded-label scenarios (1,000 paths, method `FOO`), and that the existing streaming test still delivers the first chunk early.
 
 ## 3. Documentation and Checks
 

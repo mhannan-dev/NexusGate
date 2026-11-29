@@ -63,9 +63,12 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, l
 	}
 	defer func() { _ = adminListener.Close() }()
 
-	server := newServer(proxy.New(proxy.DefaultOptions(cfg.Routes, logger)), logger, readHeaderTimeout)
-	var ready atomic.Bool
 	metrics := telemetry.New()
+	opts := proxy.DefaultOptions(cfg.Routes, logger)
+	opts.ObserveUpstreamError = metrics.UpstreamError
+	handler := proxy.New(opts)
+	server := newServer(metrics.Wrap(handler), logger, readHeaderTimeout)
+	var ready atomic.Bool
 	adminServer := admin.New(&ready, metrics.Handler())
 	return serve(ctx, server, listener, adminServer, adminListener, &ready, logger, cfg)
 }

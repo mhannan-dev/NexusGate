@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mhannan-dev/NexusGate/services/gateway/internal/routing"
@@ -34,6 +35,8 @@ type Options struct {
 	UpstreamIdleTimeout time.Duration
 	// Logger receives operational events. It must never be given request bodies or header values.
 	Logger *slog.Logger
+	// ObserveUpstreamError receives the configured route and a fixed failure kind.
+	ObserveUpstreamError func(*routing.Route, string)
 }
 
 // DefaultOptions returns the limits from the http-proxy spec.
@@ -110,7 +113,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "path must not contain . or .. segments", http.StatusBadRequest)
 		return
 	}
-	route := h.Route(r)
+	route := h.opts.Routes.Match(r.Host, escaped, r.Method)
 	if route == nil {
 		http.NotFound(w, r)
 		return
@@ -132,6 +135,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Route returns the route ServeHTTP chooses for r, or nil when none matches. Wrapping handlers,
 // such as metrics, use it to label requests; the lookup does not allocate.
 func (h *Handler) Route(r *http.Request) *routing.Route {
+	if hasDotSegment(r.URL.EscapedPath()) {
+		return nil
+	}
 	return h.opts.Routes.Match(r.Host, r.URL.EscapedPath(), r.Method)
 }
 
@@ -185,12 +191,12 @@ func (h *Handler) bufferBody(w http.ResponseWriter, r *http.Request) bool {
 // hasDotSegment reports whether any segment of an escaped path is "." or ".." once decoded,
 // including segments hidden behind an encoded slash (%2F).
 func hasDotSegment(escapedPath string) bool {
-	for _, segment := range strings.Split(escapedPath, "/") {
+	for segment := range strings.SplitSeq(escapedPath, "/") {
 		decoded, err := url.PathUnescape(segment)
 		if err != nil {
 			return true // malformed escapes are rejected together with dot segments
 		}
-		for _, part := range strings.Split(decoded, "/") {
+		for part := range strings.SplitSeq(decoded, "/") {
 			if part == "." || part == ".." {
 				return true
 			}
@@ -224,8 +230,13 @@ func (h *Handler) handleUpstreamError(w http.ResponseWriter, r *http.Request, er
 		return // the client went away; there is nobody to answer
 	}
 	status := http.StatusBadGateway
+	kind := "unreachable"
 	if isTimeout(err) {
 		status = http.StatusGatewayTimeout
+		kind = "timeout"
+	}
+	if h.opts.ObserveUpstreamError != nil {
+		h.opts.ObserveUpstreamError(RouteFromContext(r.Context()), kind)
 	}
 	h.opts.Logger.Warn("upstream request failed",
 		"method", r.Method, "status", status, "error", err.Error())
@@ -254,15 +265,31 @@ func (h *Handler) watchIdleBody(resp *http.Response) error {
 	if !ok {
 		return nil
 	}
-	resp.Body = &idleTimeoutBody{
+	body := &idleTimeoutBody{
 		body:    resp.Body,
 		timeout: h.opts.UpstreamIdleTimeout,
-		timer:   time.AfterFunc(h.opts.UpstreamIdleTimeout, cancel),
 	}
+	body.timer = time.AfterFunc(h.opts.UpstreamIdleTimeout, func() {
+		body.mu.Lock()
+		if body.closed || body.expired {
+			body.mu.Unlock()
+			return
+		}
+		body.expired = true
+		body.mu.Unlock()
+		if resp.Request.Context().Err() == nil && h.opts.ObserveUpstreamError != nil {
+			h.opts.ObserveUpstreamError(RouteFromContext(resp.Request.Context()), "idle")
+		}
+		cancel()
+	})
+	resp.Body = body
 	return nil
 }
 
 type idleTimeoutBody struct {
+	mu      sync.Mutex
+	closed  bool
+	expired bool
 	body    io.ReadCloser
 	timeout time.Duration
 	timer   *time.Timer
@@ -270,13 +297,21 @@ type idleTimeoutBody struct {
 
 func (b *idleTimeoutBody) Read(p []byte) (int, error) {
 	n, err := b.body.Read(p)
-	if n > 0 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err != nil {
+		b.closed = true
+		b.timer.Stop()
+	} else if n > 0 && !b.closed && !b.expired {
 		b.timer.Reset(b.timeout)
 	}
 	return n, err
 }
 
 func (b *idleTimeoutBody) Close() error {
+	b.mu.Lock()
+	b.closed = true
 	b.timer.Stop()
+	b.mu.Unlock()
 	return b.body.Close()
 }

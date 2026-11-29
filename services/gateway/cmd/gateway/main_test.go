@@ -22,6 +22,11 @@ import (
 
 func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
+// testClient never keeps or pre-dials idle connections. The default transport can dial a spare
+// connection that never sends a request; Server.Shutdown waits up to 5 s for such a connection,
+// which made the shutdown tests flaky under the race detector.
+var testClient = &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+
 func TestReadinessTurnsFalseBeforeTrafficDrains(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	var releaseOnce sync.Once
@@ -57,7 +62,7 @@ func TestReadinessTurnsFalseBeforeTrafficDrains(t *testing.T) {
 	requestDone := make(chan struct{})
 	go func() {
 		defer close(requestDone)
-		res, err := http.Get("http://" + listener.Addr().String())
+		res, err := testClient.Get("http://" + listener.Addr().String())
 		if err == nil {
 			_ = res.Body.Close()
 		}
@@ -73,7 +78,7 @@ func TestReadinessTurnsFalseBeforeTrafficDrains(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	for path, want := range map[string]int{"/health/ready": http.StatusServiceUnavailable, "/health/live": http.StatusOK} {
-		res, err := http.Get("http://" + adminListener.Addr().String() + path)
+		res, err := testClient.Get("http://" + adminListener.Addr().String() + path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,7 +186,7 @@ func TestRunServesAndShutsDown(t *testing.T) {
 	// Paths that match no route are rejected without contacting an upstream.
 	var res *http.Response
 	for range 50 {
-		res, err = http.Get("http://" + addr + "/admin")
+		res, err = testClient.Get("http://" + addr + "/admin")
 		if err == nil {
 			break
 		}
@@ -195,7 +200,7 @@ func TestRunServesAndShutsDown(t *testing.T) {
 		t.Fatalf("GET /admin status = %d, want 404", res.StatusCode)
 	}
 	for _, path := range []string{"/health/live", "/health/ready", "/metrics"} {
-		res, err := http.Get("http://" + addr + path)
+		res, err := testClient.Get("http://" + addr + path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -205,7 +210,7 @@ func TestRunServesAndShutsDown(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"/health/live", "/health/ready"} {
-		res, err := http.Get("http://" + adminListener.Addr().String() + path)
+		res, err := testClient.Get("http://" + adminListener.Addr().String() + path)
 		if err != nil {
 			t.Fatal(err)
 		}

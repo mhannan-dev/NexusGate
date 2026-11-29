@@ -1,6 +1,6 @@
 # NexusGate gateway
 
-The data plane: a reverse proxy written with the Go standard library only. It reads a JSON route file at startup and sends each request to the upstream of the route that matches its host, path and method.
+The data plane: a reverse proxy built on Go's `net/http`, with `prometheus/client_golang` for metrics. It reads a JSON route file at startup and sends each request to the upstream of the route that matches its host, path and method.
 
 ## Scope and limits
 
@@ -28,6 +28,7 @@ The scheme, host and port of every forwarded request come from the route file, n
 |---|---|
 | `NEXUSGATE_CONFIG` | Required. Path of the JSON route file described below. |
 | `NEXUSGATE_LISTEN_ADDR` | Optional, default `127.0.0.1:8080`. `host:port` with a numeric port, for example `0.0.0.0:8080` inside a container. |
+| `NEXUSGATE_ADMIN_ADDR` | Optional, default `127.0.0.1:9901`. Valid `host:port` with a numeric port; must differ from `NEXUSGATE_LISTEN_ADDR`. |
 
 The gateway exits with a non-zero code and an error naming the variable, file, route and field when anything is missing or invalid. Routes are read once at startup; restart the gateway to change them.
 
@@ -114,6 +115,31 @@ rm big.bin
 
 `--path-as-is` stops curl from removing `..` itself before sending the request. On Windows, run the commands in Git Bash, or call `curl.exe` from PowerShell. Stop an upstream and its routes answer `502`.
 
+## Health and metrics
+
+A separate admin HTTP server serves operational endpoints on `NEXUSGATE_ADMIN_ADDR` (default `127.0.0.1:9901`). Keep it on loopback and leave its port unpublished in Compose. These endpoints have no authentication.
+
+With the gateway running, use Git Bash or replace `curl` with `curl.exe` in PowerShell. If you changed the admin address, use that address in these commands:
+
+```bash
+curl -i http://127.0.0.1:9901/health/live
+curl -i http://127.0.0.1:9901/health/ready
+curl --fail http://127.0.0.1:9901/metrics
+```
+
+Liveness returns `200` while the process runs. Readiness returns `200` after routes load and the traffic listener exists. At shutdown it switches to `503` before traffic drains, while liveness remains `200`; the admin server closes after the drain. An unmatched `/metrics` request on the traffic listener returns `404`.
+
+The admin `/metrics` endpoint exposes a dedicated Prometheus registry containing Go runtime and process collectors plus:
+
+| Metric | Type | Labels |
+|---|---|---|
+| `nexusgate_requests_total` | Counter | `route`, `method`, `status_class` |
+| `nexusgate_request_duration_seconds` | Histogram | `route`, `method`, `status_class` |
+| `nexusgate_requests_in_flight` | Gauge | None |
+| `nexusgate_upstream_errors_total` | Counter | `route`, `kind` |
+
+Duration includes the entire streamed response, with bucket bounds of 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5 and 10 seconds. Route labels are configured IDs or `unmatched`. Methods are GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS, with all others grouped as `OTHER`; status classes are `1xx` through `5xx`. Upstream error kinds are `unreachable`, `timeout` (response headers) and `idle` (a stalled streamed body). Paths, hosts, queries and header values never become metric labels.
+
 ## Development
 
 ```bash
@@ -129,7 +155,9 @@ The tests start their own upstreams on random ports and use millisecond timeouts
 
 | Package | Contents |
 |---|---|
-| `cmd/gateway` | Entry point: loads configuration and runs the HTTP server |
-| `internal/config` | `NEXUSGATE_CONFIG` and `NEXUSGATE_LISTEN_ADDR` |
+| `cmd/gateway` | Entry point: loads configuration, runs traffic/admin servers and coordinates shutdown |
+| `internal/config` | `NEXUSGATE_CONFIG`, `NEXUSGATE_LISTEN_ADDR` and `NEXUSGATE_ADMIN_ADDR` |
+| `internal/admin` | Separate admin server with liveness, readiness and metrics endpoints |
+| `internal/telemetry` | Dedicated Prometheus registry and bounded request/upstream instrumentation |
 | `internal/routing` | Route file loading, validation, and the immutable route table used for matching |
 | `internal/proxy` | The handler: path checks, route lookup, body limit, forwarding, timeouts and error mapping |

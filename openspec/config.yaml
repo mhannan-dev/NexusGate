@@ -4,7 +4,7 @@ schema: spec-driven
 context: |
   Stack rules:
   - The NexusGate core has no PHP or Laravel dependencies. Core components: the gateway
-    (services/gateway, Go standard library), the management API (services/management-api, Go with
+    (services/gateway, Go standard library with prometheus/client_golang for metrics), the management API (services/management-api, Go with
     Gin, pgx, sqlc and goose), the dashboard (apps/dashboard, React and TypeScript) and the later
     AI service (services/ai-service, Python and FastAPI).
   - Demo applications live in examples/ and may use any stack. They are upstreams behind the

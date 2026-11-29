@@ -17,7 +17,7 @@ Stay inside the directory your task names. Do not edit another area to make your
 
 | Directory | Contents | Stack |
 |---|---|---|
-| `services/gateway/` | Data-plane reverse proxy | Go standard library only, no third-party runtime dependencies |
+| `services/gateway/` | Data-plane reverse proxy | Go standard library HTTP proxy, prometheus/client_golang for metrics |
 | `services/management-api/` | Management API | Go, Gin, pgx, sqlc, goose |
 | `services/ai-service/` | AI gateway (planned) | Python, FastAPI |
 | `apps/dashboard/` | Management UI | React, TypeScript, Vite, Tailwind CSS |

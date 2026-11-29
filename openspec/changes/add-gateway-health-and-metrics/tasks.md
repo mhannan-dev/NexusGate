@@ -11,5 +11,5 @@
 
 ## 3. Documentation and Checks
 
-- [ ] 3.1 Document the admin listener, endpoints and metric names in `services/gateway/README.md`, with a `curl` example for each endpoint. Update `AGENTS.md`, `NexusGate.md` and `openspec/config.yaml` where they describe the gateway as standard-library only. Verify each documented command works.
+- [x] 3.1 Document the admin listener, endpoints and metric names in `services/gateway/README.md`, with a `curl` example for each endpoint. Update `AGENTS.md`, `NexusGate.md` and `openspec/config.yaml` where they describe the gateway as standard-library only. Verify each documented command works.
 - [ ] 3.2 Run gofmt, go vet, golangci-lint, `go test -race` and govulncheck for `services/gateway`, and `openspec validate --all --strict`. Verify all pass.

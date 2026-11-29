@@ -75,7 +75,7 @@ The diagram represents the target architecture, not the minimum initial deployme
 | Delivery         | Docker Compose, GitHub Actions             | Local development and CI                                                    |
 | Later deployment | Kubernetes, Terraform                      | Optional cloud-native deployment                                            |
 
-Use REST and OpenAPI initially. Introduce gRPC only when justified. The traffic gateway uses the Go standard library rather than a web framework, keeping the proxy path explicit; the management API uses Gin for routing, middleware and validation, with hand-written SQL through sqlc. Learn native Go fundamentals alongside Gin. Using Go for both the traffic gateway and the management API keeps tooling, testing and shared configuration types consistent; Python is limited to the later AI gateway.
+Use REST and OpenAPI initially. Introduce gRPC only when justified. The traffic gateway uses the Go standard library for HTTP proxying and prometheus/client_golang for metrics, keeping the proxy path explicit; the management API uses Gin for routing, middleware and validation, with hand-written SQL through sqlc. Learn native Go fundamentals alongside Gin. Using Go for both the traffic gateway and the management API keeps tooling, testing and shared configuration types consistent; Python is limited to the later AI gateway.
 
 Management API libraries: Gin (HTTP API), pgx (PostgreSQL driver), sqlc (type-safe queries), goose (migrations), slog (structured logging), golang-jwt (JWT validation), testcontainers-go (integration tests).
 
@@ -209,7 +209,7 @@ Upstream registration validates destinations against the SSRF rules in section 8
 ``` text
 nexusgate/
 ├── services/
-│   ├── gateway/             # Go (standard library)
+│   ├── gateway/             # Go (standard library, prometheus/client_golang)
 │   │   ├── cmd/gateway/
 │   │   ├── internal/{proxy,routing,policy,config,telemetry}/
 │   │   ├── go.mod

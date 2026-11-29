@@ -1,6 +1,7 @@
 go 1.27.4
 
 use (
-	./services/management-api
+	./examples/fault-api
 	./services/gateway
+	./services/management-api
 )

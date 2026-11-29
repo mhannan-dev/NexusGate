@@ -2,8 +2,8 @@
 
 ## 1. fault-api
 
-- [ ] 1.1 Create the `examples/fault-api` Go module (standard library only), add it to `go.work`, and implement echo, `delay`, `fail`, `status`, `stream`/`interval`, parameter validation and `/healthz`, with a `healthcheck` subcommand. Verify with `httptest` tests for every scenario in the fault-api spec, using short durations, and gofmt, go vet, golangci-lint and `go test -race`.
-- [ ] 1.2 Add `examples/fault-api/README.md` with each parameter and a `curl` example. Verify each command works against a locally running fault-api.
+- [x] 1.1 Create the `examples/fault-api` Go module (standard library only), add it to `go.work`, and implement echo, `delay`, `fail`, `status`, `stream`/`interval`, parameter validation and `/healthz`, with a `healthcheck` subcommand. Verify with `httptest` tests for every scenario in the fault-api spec, using short durations, and gofmt, go vet, golangci-lint and `go test -race`.
+- [x] 1.2 Add `examples/fault-api/README.md` with each parameter and a `curl` example. Verify each command works against a locally running fault-api.
 
 ## 2. Images
 

@@ -17,7 +17,7 @@ jobs:
     name: Validate OpenSpec
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -33,7 +33,7 @@ jobs:
       run:
         working-directory: services/gateway
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # go vet, go test and golangci-lint all fail on a module with no Go files,
       # so the Go steps run only once the gateway has a go.mod and at least one .go file.
@@ -87,7 +87,7 @@ jobs:
       run:
         working-directory: services/management-api
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v5
         with:
@@ -134,7 +134,7 @@ jobs:
       run:
         working-directory: apps/dashboard
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -156,7 +156,7 @@ jobs:
       matrix:
         module: [services/gateway, services/management-api]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v5
         with:

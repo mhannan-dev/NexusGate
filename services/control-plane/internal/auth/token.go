@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
@@ -46,8 +45,6 @@ func (t *Tokens) Issue(userID uuid.UUID) (string, time.Time, error) {
 	return signed, expires, nil
 }
 
-var errInvalidToken = errors.New("invalid token")
-
 // Verify checks the signature, algorithm, issuer, audience and expiry, and returns the user ID.
 func (t *Tokens) Verify(token string) (uuid.UUID, error) {
 	parsed, err := jwt.ParseWithClaims(token, &jwt.RegisteredClaims{}, func(*jwt.Token) (any, error) { return t.secret, nil },
@@ -58,15 +55,15 @@ func (t *Tokens) Verify(token string) (uuid.UUID, error) {
 		jwt.WithTimeFunc(t.now),
 	)
 	if err != nil {
-		return uuid.Nil, errInvalidToken
+		return uuid.Nil, ErrInvalidToken
 	}
 	claims, ok := parsed.Claims.(*jwt.RegisteredClaims)
 	if !ok {
-		return uuid.Nil, errInvalidToken
+		return uuid.Nil, ErrInvalidToken
 	}
 	id, err := uuid.Parse(claims.Subject)
 	if err != nil {
-		return uuid.Nil, errInvalidToken
+		return uuid.Nil, ErrInvalidToken
 	}
 	return id, nil
 }

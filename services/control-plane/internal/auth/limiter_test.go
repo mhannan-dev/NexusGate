@@ -2,15 +2,12 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -27,38 +24,23 @@ func (noUsers) GetUserByID(context.Context, uuid.UUID) (store.User, error) {
 }
 func (noUsers) UpdateUserLastLogin(context.Context, uuid.UUID) error { return nil }
 
-func TestLoginReturns503WhenPasswordChecksAreSaturated(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	h := NewHandler(noUsers{}, NewTokens([]byte("0123456789abcdef0123456789abcdef"), time.Minute),
+func TestLoginReturnsBusyWhenPasswordChecksAreSaturated(t *testing.T) {
+	s := NewService(noUsers{}, NewTokens([]byte("0123456789abcdef0123456789abcdef"), time.Minute),
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
-	h.checks = newCheckLimiter(1, 50*time.Millisecond)
-	router := gin.New()
-	router.POST("/login", h.Login)
-
-	login := func() *httptest.ResponseRecorder {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(`{"email":"a@b.test","password":"x"}`))
-		req.Header.Set("Content-Type", "application/json")
-		router.ServeHTTP(rec, req)
-		return rec
-	}
+	s.checks = newCheckLimiter(1, 50*time.Millisecond)
 
 	// Occupy the only slot, as a long-running check would.
-	h.checks.slots <- struct{}{}
-	rec := login()
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"busy"`) {
-		t.Fatalf("saturated: status %d body %s, want 503 busy", rec.Code, rec.Body)
-	}
-	if rec.Header().Get("Retry-After") == "" {
-		t.Fatal("saturated response has no Retry-After header")
+	s.checks.slots <- struct{}{}
+	if _, err := s.Login(context.Background(), "a@b.test", "x"); !errors.Is(err, ErrBusy) {
+		t.Fatalf("saturated: error %v, want ErrBusy", err)
 	}
 
 	// Once the slot is free, logins are checked again (and fail normally for an unknown user).
-	h.checks.release()
-	if rec := login(); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("after release: status %d, want 401", rec.Code)
+	s.checks.release()
+	if _, err := s.Login(context.Background(), "a@b.test", "x"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("after release: error %v, want ErrInvalidCredentials", err)
 	}
-	if n := len(h.checks.slots); n != 0 {
+	if n := len(s.checks.slots); n != 0 {
 		t.Fatalf("%d slots still held after the login finished", n)
 	}
 }

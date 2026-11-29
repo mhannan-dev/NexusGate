@@ -19,8 +19,8 @@ func TestLivenessNeedsNoToken(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	// The liveness probe never touches the user store, so none is needed.
-	handler := auth.NewHandler(nil, auth.NewTokens([]byte("0123456789abcdef0123456789abcdef"), time.Minute), log)
-	srv := httptest.NewServer(httpapi.NewRouter(handler, log))
+	service := auth.NewService(nil, auth.NewTokens([]byte("0123456789abcdef0123456789abcdef"), time.Minute), log)
+	srv := httptest.NewServer(httpapi.NewRouter(httpapi.NewAuthHandler(service, log), log))
 	defer srv.Close()
 
 	res, err := http.Get(srv.URL + "/health/live")

@@ -1,4 +1,4 @@
-package auth_test
+package httpapi_test
 
 import (
 	"context"
@@ -62,7 +62,8 @@ func newServer(t *testing.T) (*httptest.Server, *fakeStore) {
 		"sso@nexusgate.local":      {ID: uuid.New(), Email: "sso@nexusgate.local", Name: "SSO Only", PasswordHash: nil, Status: "active"},
 	}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := auth.NewHandler(fs, auth.NewTokens([]byte("0123456789abcdef0123456789abcdef"), 15*time.Minute), log)
+	service := auth.NewService(fs, auth.NewTokens([]byte("0123456789abcdef0123456789abcdef"), 15*time.Minute), log)
+	h := httpapi.NewAuthHandler(service, log)
 	srv := httptest.NewServer(httpapi.NewRouter(h, log))
 	t.Cleanup(srv.Close)
 	return srv, fs

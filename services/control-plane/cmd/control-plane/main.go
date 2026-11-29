@@ -118,7 +118,10 @@ func runServe(ctx context.Context, log *slog.Logger) error {
 	defer pool.Close()
 
 	gin.SetMode(gin.ReleaseMode)
-	authHandler := auth.NewHandler(store.New(pool), auth.NewTokens(srvCfg.JWTSecret, srvCfg.TokenTTL), log)
+	queries := store.New(pool)
+	tokens := auth.NewTokens(srvCfg.JWTSecret, srvCfg.TokenTTL)
+	authService := auth.NewService(queries, tokens, log)
+	authHandler := httpapi.NewAuthHandler(authService, log)
 	srv := &http.Server{
 		Addr:              srvCfg.Addr,
 		Handler:           httpapi.NewRouter(authHandler, log),

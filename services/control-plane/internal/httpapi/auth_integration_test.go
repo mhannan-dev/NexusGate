@@ -85,17 +85,17 @@ func TestPostgresPasswordLogin(t *testing.T) {
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	tokens := auth.NewTokens([]byte("0123456789abcdef0123456789abcdef"), 15*time.Minute)
-	server := httptest.NewServer(httpapi.NewRouter(auth.NewHandler(queries, tokens, log), log))
+	server := httptest.NewServer(httpapi.NewRouter(httpapi.NewAuthHandler(auth.NewService(queries, tokens, log), log), log))
 	t.Cleanup(server.Close)
 	client := server.Client()
 	client.Timeout = 10 * time.Second
 
 	type responseBody struct {
-		AccessToken string            `json:"access_token"`
-		TokenType   string            `json:"token_type"`
-		ExpiresIn   int               `json:"expires_in"`
-		ExpiresAt   time.Time         `json:"expires_at"`
-		User        auth.UserResponse `json:"user"`
+		AccessToken string               `json:"access_token"`
+		TokenType   string               `json:"token_type"`
+		ExpiresIn   int                  `json:"expires_in"`
+		ExpiresAt   time.Time            `json:"expires_at"`
+		User        httpapi.UserResponse `json:"user"`
 		Error       struct {
 			Code    string `json:"code"`
 			Message string `json:"message"`
@@ -146,7 +146,7 @@ func TestPostgresPasswordLogin(t *testing.T) {
 		}
 		return res.StatusCode, decoded
 	}
-	assertUser := func(t *testing.T, user auth.UserResponse) {
+	assertUser := func(t *testing.T, user httpapi.UserResponse) {
 		t.Helper()
 		if user.ID != original.ID || user.Email != email || user.Name != name || user.Status != "active" {
 			t.Fatal("response does not contain the seeded user's public profile")

@@ -7,21 +7,19 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-
-	"github.com/mhannan-dev/NexusGate/services/control-plane/internal/auth"
 )
 
 const maxBodyBytes = 64 << 10 // 64 KiB is plenty for management requests.
 
 // NewRouter returns the Gin engine with all control-plane routes.
-func NewRouter(authHandler *auth.Handler, log *slog.Logger) *gin.Engine {
+func NewRouter(authHandler *AuthHandler, log *slog.Logger) *gin.Engine {
 	r := gin.New()
 	// The control plane is reached directly in development; do not trust X-Forwarded-For from clients.
 	_ = r.SetTrustedProxies(nil)
 	r.Use(gin.Recovery(), requestLog(log), limitBody(maxBodyBytes))
 
 	r.NoRoute(func(c *gin.Context) {
-		auth.WriteError(c, http.StatusNotFound, "not_found", "No endpoint matches this path.")
+		writeError(c, http.StatusNotFound, "not_found", "No endpoint matches this path.")
 	})
 
 	r.GET("/health/live", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })

@@ -6,13 +6,15 @@ Each brief is a ready-to-paste prompt for one coding agent. Every brief points t
 
 | Brief | Suggested agent | Directory | Status |
 |---|---|---|---|
-| [gateway-health-and-metrics.md](gateway-health-and-metrics.md) | Codex | `services/gateway/` | Ready now (v0.2.0) |
-| [fault-api.md](fault-api.md) | GitHub Copilot | `examples/fault-api/` | Ready now (v0.2.0), tasks 1.1–1.2 |
-| [gatemart-apis.md](gatemart-apis.md) | OpenCode | `examples/gatemart/` | Ready now, tasks 3.1–3.2 on the existing GateMart branch |
-| [gatemart-application-setup.md](gatemart-application-setup.md) | OpenCode | `examples/gatemart/` | Tasks 1.1–2.1 done, awaiting review |
-| [dashboard-login-api-connection.md](dashboard-login-api-connection.md) | GitHub Copilot | `apps/dashboard/` | Done, awaiting review |
+| [management-api-container-bind.md](management-api-container-bind.md) | Codex | `services/management-api/` | Ready now: fault-api change task 2.2 |
+| [gatemart-ai-provider-and-descriptions.md](gatemart-ai-provider-and-descriptions.md) | OpenCode | `examples/gatemart/` | Ready now: tasks 4.4 and 4.1 on the GateMart branch |
+| [dashboard-login-tests.md](dashboard-login-tests.md) | GitHub Copilot | `apps/dashboard/` | Ready now, from `feat/dashboard-login-api` |
+| [gateway-health-and-metrics.md](gateway-health-and-metrics.md) | Codex | `services/gateway/` | Done (5/5), awaiting review |
+| [fault-api.md](fault-api.md) | GitHub Copilot | `examples/fault-api/` | Done (1.1-1.2), awaiting review |
+| [gatemart-apis.md](gatemart-apis.md) | OpenCode | `examples/gatemart/` | Done (3.1-3.2), awaiting review |
+| [dashboard-login-api-connection.md](dashboard-login-api-connection.md) | GitHub Copilot | `apps/dashboard/` | Reviewed with fixes, awaiting merge |
 
-The gateway route table (`add-gateway-route-config`) and the Windows runner (`run.ps1`) are on `main`. The fault-api Docker and Compose tasks (2.x, 3.x) wait for the gateway health endpoints and the management-api rename. Completed briefs are removed once their changes are archived under `openspec/changes/archive/`.
+Docker images and the Compose stack (fault-api change tasks 2.1 and 3.x) start after the metrics and fault-api branches are merged.
 
 ## How to hand a brief to each tool
 

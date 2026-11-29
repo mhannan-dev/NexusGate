@@ -20,6 +20,7 @@ import (
 	"github.com/mhannan-dev/NexusGate/services/gateway/internal/admin"
 	"github.com/mhannan-dev/NexusGate/services/gateway/internal/config"
 	"github.com/mhannan-dev/NexusGate/services/gateway/internal/proxy"
+	"github.com/mhannan-dev/NexusGate/services/gateway/internal/telemetry"
 )
 
 const (
@@ -64,7 +65,8 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, l
 
 	server := newServer(proxy.New(proxy.DefaultOptions(cfg.Routes, logger)), logger, readHeaderTimeout)
 	var ready atomic.Bool
-	adminServer := admin.New(&ready, nil)
+	metrics := telemetry.New()
+	adminServer := admin.New(&ready, metrics.Handler())
 	return serve(ctx, server, listener, adminServer, adminListener, &ready, logger, cfg)
 }
 

@@ -48,7 +48,7 @@ jobs:
             echo "::notice::services/gateway has no Go code yet; skipping Go checks."
           fi
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         if: steps.module.outputs.present == 'true'
         with:
           go-version-file: services/gateway/go.mod
@@ -89,7 +89,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: services/management-api/go.mod
           cache-dependency-path: services/management-api/go.sum
@@ -158,7 +158,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: ${{ matrix.module }}/go.mod
           cache: false

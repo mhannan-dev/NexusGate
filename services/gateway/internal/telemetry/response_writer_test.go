@@ -18,7 +18,7 @@ func (w *controlledWriter) SetReadDeadline(deadline time.Time) error {
 	w.deadline = deadline
 	return nil
 }
-func (w *controlledWriter) FlushError() error { w.ResponseRecorder.Flush(); return w.flushErr }
+func (w *controlledWriter) FlushError() error { w.Flush(); return w.flushErr }
 
 func TestResponseControllerUnwrapAndFlushing(t *testing.T) {
 	wantErr := errors.New("flush failed")

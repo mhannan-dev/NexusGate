@@ -2,7 +2,7 @@
 
 ## 1. Admin Listener and Health
 
-- [ ] 1.1 Add `internal/admin` with the admin `http.Server`, `/health/live` and `/health/ready` backed by an atomic readiness flag, and `NEXUSGATE_ADMIN_ADDR` with its default and validation (including rejecting the traffic address). Wire it in `cmd/gateway` so readiness turns false before shutdown drains. Verify with tests for every scenario in the liveness, readiness and admin-listener requirements, including `/metrics` returning `404` on the traffic listener.
+- [x] 1.1 Add `internal/admin` with the admin `http.Server`, `/health/live` and `/health/ready` backed by an atomic readiness flag, and `NEXUSGATE_ADMIN_ADDR` with its default and validation (including rejecting the traffic address). Wire it in `cmd/gateway` so readiness turns false before shutdown drains. Verify with tests for every scenario in the liveness, readiness and admin-listener requirements, including `/metrics` returning `404` on the traffic listener.
 
 ## 2. Metrics
 

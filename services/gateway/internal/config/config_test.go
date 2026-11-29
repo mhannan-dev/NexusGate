@@ -28,8 +28,25 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.ListenAddr != "127.0.0.1:8080" {
 		t.Fatalf("default listen address %q, want 127.0.0.1:8080", cfg.ListenAddr)
 	}
+	if cfg.AdminAddr != "127.0.0.1:9901" {
+		t.Fatalf("default admin address: %q", cfg.AdminAddr)
+	}
 	if cfg.Routes.Len() != 1 {
 		t.Fatalf("loaded %d routes, want 1", cfg.Routes.Len())
+	}
+}
+
+func TestAdminAddress(t *testing.T) {
+	routes := writeRoutes(t)
+	for _, addr := range []string{"bad", ":9901", "127.0.0.1:http", "127.0.0.1:0", "127.0.0.1:70000", "127.0.0.1:18080"} {
+		_, err := Load(env(map[string]string{ConfigEnv: routes, ListenEnv: "127.0.0.1:18080", AdminEnv: addr}))
+		if err == nil || !strings.Contains(err.Error(), AdminEnv) {
+			t.Errorf("%q: %v", addr, err)
+		}
+	}
+	cfg, err := Load(env(map[string]string{ConfigEnv: routes, AdminEnv: "127.0.0.1:19901"}))
+	if err != nil || cfg.AdminAddr != "127.0.0.1:19901" {
+		t.Fatalf("admin override: %+v, %v", cfg, err)
 	}
 }
 

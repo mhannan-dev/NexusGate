@@ -13,9 +13,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/mhannan-dev/NexusGate/services/gateway/internal/admin"
 	"github.com/mhannan-dev/NexusGate/services/gateway/internal/config"
 	"github.com/mhannan-dev/NexusGate/services/gateway/internal/proxy"
 )
@@ -31,7 +33,7 @@ func main() {
 	defer stop()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	if err := run(ctx, os.Getenv, logger, nil); err != nil {
+	if err := run(ctx, os.Getenv, logger, nil, nil); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
@@ -39,7 +41,7 @@ func main() {
 
 // run loads configuration and serves until ctx is cancelled. When listener is nil it listens on
 // the configured listen address; tests pass their own listener.
-func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, listener net.Listener) error {
+func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, listener, adminListener net.Listener) error {
 	cfg, err := config.Load(getenv)
 	if err != nil {
 		return err
@@ -51,10 +53,19 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, l
 			return fmt.Errorf("listen on %s: %w", cfg.ListenAddr, err)
 		}
 	}
+	defer func() { _ = listener.Close() }()
+	if adminListener == nil {
+		adminListener, err = net.Listen("tcp", cfg.AdminAddr)
+		if err != nil {
+			return fmt.Errorf("admin listen on %s: %w", cfg.AdminAddr, err)
+		}
+	}
+	defer func() { _ = adminListener.Close() }()
 
 	server := newServer(proxy.New(proxy.DefaultOptions(cfg.Routes, logger)), logger, readHeaderTimeout)
-
-	return serve(ctx, server, listener, logger, cfg)
+	var ready atomic.Bool
+	adminServer := admin.New(&ready, nil)
+	return serve(ctx, server, listener, adminServer, adminListener, &ready, logger, cfg)
 }
 
 // newServer configures the HTTP server. A client that does not finish sending request headers
@@ -70,23 +81,34 @@ func newServer(handler http.Handler, logger *slog.Logger, headerTimeout time.Dur
 	}
 }
 
-func serve(ctx context.Context, server *http.Server, listener net.Listener, logger *slog.Logger, cfg config.Gateway) error {
-	errCh := make(chan error, 1)
+func serve(ctx context.Context, server *http.Server, listener net.Listener, adminServer *http.Server, adminListener net.Listener, ready *atomic.Bool, logger *slog.Logger, cfg config.Gateway) error {
+	errCh := make(chan error, 2)
+	ready.Store(true)
+	go func() { errCh <- adminServer.Serve(adminListener) }()
 	go func() {
 		logger.Info("gateway listening", "addr", listener.Addr().String(), "routes", cfg.Routes.Len(), "config", cfg.ConfigPath)
 		errCh <- server.Serve(listener)
 	}()
 
+	var serveErr error
 	select {
 	case err := <-errCh:
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
+		if !errors.Is(err, http.ErrServerClosed) {
+			serveErr = err
 		}
-		return err
 	case <-ctx.Done():
-		logger.Info("shutting down")
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		return server.Shutdown(shutdownCtx)
 	}
+	ready.Store(false)
+	logger.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	trafficErr := server.Shutdown(shutdownCtx)
+	if trafficErr != nil {
+		_ = server.Close()
+	}
+	adminErr := adminServer.Shutdown(shutdownCtx)
+	if adminErr != nil {
+		_ = adminServer.Close()
+	}
+	return errors.Join(serveErr, trafficErr, adminErr)
 }

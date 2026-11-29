@@ -6,18 +6,110 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/mhannan-dev/NexusGate/services/gateway/internal/admin"
+	"github.com/mhannan-dev/NexusGate/services/gateway/internal/config"
+	"github.com/mhannan-dev/NexusGate/services/gateway/internal/routing"
 )
 
 func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
+func TestReadinessTurnsFalseBeforeTrafficDrains(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unblock()
+	traffic := newServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		<-release
+		w.WriteHeader(http.StatusOK)
+	}), discardLogger(), readHeaderTimeout)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = traffic.Close() }()
+	adminListener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ready atomic.Bool
+	adminServer := admin.New(&ready, nil)
+	defer func() { _ = adminServer.Close() }()
+	table, err := routing.Parse(strings.NewReader(`{"routes":[{"id":"orders","path_prefix":"/orders","upstream":"http://127.0.0.1:9000"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- serve(ctx, traffic, listener, adminServer, adminListener, &ready, discardLogger(), config.Gateway{Routes: table})
+	}()
+	requestDone := make(chan struct{})
+	go func() {
+		defer close(requestDone)
+		res, err := http.Get("http://" + listener.Addr().String())
+		if err == nil {
+			_ = res.Body.Close()
+		}
+	}()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("traffic did not start")
+	}
+	cancel()
+	deadline := time.Now().Add(3 * time.Second)
+	for ready.Load() && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	for path, want := range map[string]int{"/health/ready": http.StatusServiceUnavailable, "/health/live": http.StatusOK} {
+		res, err := http.Get("http://" + adminListener.Addr().String() + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != want {
+			t.Fatalf("%s during drain: %d, want %d", path, res.StatusCode, want)
+		}
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("returned before drain finished: %v", err)
+	default:
+	}
+	unblock()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("shutdown did not finish")
+	}
+	<-requestDone
+}
+
+func TestAdminHealthDoesNotReachTraffic(t *testing.T) {
+	var ready atomic.Bool
+	r := httptest.NewRecorder()
+	admin.New(&ready, nil).Handler.ServeHTTP(r, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if r.Code != http.StatusNotFound {
+		t.Fatalf("unregistered metrics: %d", r.Code)
+	}
+}
+
 func TestRunFailsWithoutUpstream(t *testing.T) {
-	err := run(context.Background(), func(string) string { return "" }, discardLogger(), nil)
+	err := run(context.Background(), func(string) string { return "" }, discardLogger(), nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "NEXUSGATE_CONFIG") {
 		t.Fatalf("run() error = %v, want a configuration error naming NEXUSGATE_CONFIG", err)
 	}
@@ -79,7 +171,12 @@ func TestRunServesAndShutsDown(t *testing.T) {
 		}
 		return ""
 	}
-	go func() { done <- run(ctx, getenv, discardLogger(), listener) }()
+	adminListener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	go func() { done <- run(ctx, getenv, discardLogger(), listener, adminListener) }()
 
 	// Paths that match no route are rejected without contacting an upstream.
 	var res *http.Response
@@ -96,6 +193,26 @@ func TestRunServesAndShutsDown(t *testing.T) {
 	_ = res.Body.Close()
 	if res.StatusCode != http.StatusNotFound {
 		t.Fatalf("GET /admin status = %d, want 404", res.StatusCode)
+	}
+	for _, path := range []string{"/health/live", "/health/ready", "/metrics"} {
+		res, err := http.Get("http://" + addr + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusNotFound {
+			t.Fatalf("traffic %s: %d", path, res.StatusCode)
+		}
+	}
+	for _, path := range []string{"/health/live", "/health/ready"} {
+		res, err := http.Get("http://" + adminListener.Addr().String() + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("admin %s: %d", path, res.StatusCode)
+		}
 	}
 
 	cancel()

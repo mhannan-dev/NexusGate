@@ -15,6 +15,9 @@ const (
 	ConfigEnv = "NEXUSGATE_CONFIG"
 	// ListenEnv names the environment variable that holds the traffic listener address.
 	ListenEnv = "NEXUSGATE_LISTEN_ADDR"
+	// AdminEnv names the separate health and metrics listener address.
+	AdminEnv         = "NEXUSGATE_ADMIN_ADDR"
+	DefaultAdminAddr = "127.0.0.1:9901"
 	// DefaultListenAddr keeps the gateway on loopback unless an operator chooses otherwise,
 	// for example 0.0.0.0:8080 inside a container whose port is published only on the host's
 	// loopback.
@@ -25,6 +28,7 @@ const (
 type Gateway struct {
 	ConfigPath string
 	ListenAddr string
+	AdminAddr  string
 	Routes     *routing.Table
 }
 
@@ -37,6 +41,16 @@ func Load(getenv func(string) string) (Gateway, error) {
 	if err := checkListenAddr(listen); err != nil {
 		return Gateway{}, err
 	}
+	admin := getenv(AdminEnv)
+	if admin == "" {
+		admin = DefaultAdminAddr
+	}
+	if err := checkListenAddr(admin); err != nil {
+		return Gateway{}, fmt.Errorf("%s: %w", AdminEnv, err)
+	}
+	if admin == listen {
+		return Gateway{}, fmt.Errorf("%s must differ from %s", AdminEnv, ListenEnv)
+	}
 
 	path := getenv(ConfigEnv)
 	if path == "" {
@@ -46,7 +60,7 @@ func Load(getenv func(string) string) (Gateway, error) {
 	if err != nil {
 		return Gateway{}, err
 	}
-	return Gateway{ConfigPath: path, ListenAddr: listen, Routes: routes}, nil
+	return Gateway{ConfigPath: path, ListenAddr: listen, AdminAddr: admin, Routes: routes}, nil
 }
 
 var errListen = errors.New("invalid listen address")

@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Gateway: routing by host, path prefix (segment boundary) and method from a JSON route file, with priority, `strip_prefix`, strict validation (unknown fields, ambiguous routes and invalid upstreams stop startup) and allocation-free lookup. Upstreams may be host names such as container names.
 - Gateway: `NEXUSGATE_LISTEN_ADDR` sets the listener address (default `127.0.0.1:8080`).
+- Gateway: separate admin listener (`NEXUSGATE_ADMIN_ADDR`, default `127.0.0.1:9901`) with `/health/live`, `/health/ready` (false while shutting down) and Prometheus `/metrics`: `nexusgate_requests_total`, `nexusgate_request_duration_seconds`, `nexusgate_requests_in_flight` and `nexusgate_upstream_errors_total`, labelled only by route id, normalized method, status class and error kind. Uses `prometheus/client_golang`, the gateway's first third-party dependency.
+- Dashboard: sign-in with the management API (`POST /api/v1/auth/login`, `GET /api/v1/auth/me`) through the Vite proxy; the token stays in memory, dashboard routes require a session, and the mock preview remains available.
 - Control plane: PostgreSQL integration test for migration, seeding and login (testcontainers-go, build tag `integration`), run in CI.
 - `control-plane-auth` spec, from the archived `add-control-plane-password-login` change.
 

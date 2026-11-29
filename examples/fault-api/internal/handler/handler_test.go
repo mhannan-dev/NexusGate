@@ -204,6 +204,8 @@ func TestInvalidParameters(t *testing.T) {
 		{name: "fail above range", query: "fail=101"},
 		{name: "status malformed", query: "status=abc"},
 		{name: "status below range", query: "status=99"},
+		{name: "status informational", query: "status=103"},
+		{name: "status switching protocols", query: "status=101"},
 		{name: "status above range", query: "status=600"},
 		{name: "stream malformed", query: "stream=abc"},
 		{name: "stream below range", query: "stream=0"},

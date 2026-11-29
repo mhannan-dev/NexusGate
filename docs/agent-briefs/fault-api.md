@@ -33,7 +33,7 @@ Requirements:
 - Listen on FAULT_API_ADDR, default 127.0.0.1:9100.
 - Behavior exactly as the spec: JSON echo of method, path and query; delay (Go duration, at most
   60s, applied before headers); fail (0-100, percentage of 500s, with 0 and 100 deterministic);
-  status (100-599); stream (1-1000 chunks, each flushed) with interval (default 100ms, at most
+  status (200-599); stream (1-1000 chunks, each flushed) with interval (default 100ms, at most
   60s); 400 naming the parameter for invalid values; /healthz returns 200 and ignores fault
   parameters.
 - A "healthcheck" subcommand that requests /healthz on FAULT_API_ADDR and exits 0 or 1.

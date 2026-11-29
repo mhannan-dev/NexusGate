@@ -161,8 +161,9 @@ func parseFaults(r *http.Request) (requestFaults, error) {
 		return faults, err
 	} else if ok {
 		status, err := strconv.Atoi(value)
-		if err != nil || status < 100 || status > 599 {
-			return faults, fmt.Errorf("invalid status: must be an integer from 100 to 599")
+		// 1xx is informational and cannot be the final response, so it is refused.
+		if err != nil || status < 200 || status > 599 {
+			return faults, fmt.Errorf("invalid status: must be an integer from 200 to 599")
 		}
 		faults.status = &status
 	}

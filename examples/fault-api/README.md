@@ -27,7 +27,7 @@ Requests without fault parameters return JSON containing the received `method`,
 |---|---|
 | `delay` | Wait before sending response headers. Accepts Go duration syntax from `0` to `60s`. |
 | `fail` | Return HTTP 500 for the given percentage of requests, from `0` to `100`. `0` and `100` are deterministic. |
-| `status` | Return the selected HTTP status, from `100` to `599`. When combined with `fail`, `status` takes precedence. |
+| `status` | Return the selected HTTP status, from `200` to `599` (informational 1xx statuses are refused). When combined with `fail`, `status` takes precedence. |
 | `stream` | Send and flush this many text chunks, from `1` to `1000`. |
 | `interval` | Gap between stream chunks. Go duration syntax from `0` to `60s`; defaults to `100ms`. |
 

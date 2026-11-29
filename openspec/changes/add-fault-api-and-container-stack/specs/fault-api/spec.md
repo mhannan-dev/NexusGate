@@ -25,7 +25,7 @@ The system SHALL wait for the duration in the `delay` query parameter (Go durati
 - **THEN** the response is `400` and states the 60 s limit
 
 ### Requirement: Fail responses on request
-The system SHALL answer with `500` for the percentage of requests given in the `fail` query parameter (0–100), and SHALL answer with the exact status given in the `status` query parameter (100–599) when present.
+The system SHALL answer with `500` for the percentage of requests given in the `fail` query parameter (0–100), and SHALL answer with the exact status given in the `status` query parameter (200–599) when present. Informational statuses (1xx) are refused because they cannot be a final response.
 
 #### Scenario: Always fail
 - **WHEN** a client requests `/payments?fail=100`
@@ -38,6 +38,10 @@ The system SHALL answer with `500` for the percentage of requests given in the `
 #### Scenario: Chosen status
 - **WHEN** a client requests `/payments?status=503`
 - **THEN** the response is `503`
+
+#### Scenario: Informational status refused
+- **WHEN** a client requests `/payments?status=103`
+- **THEN** the response is `400` and names `status`
 
 ### Requirement: Stream responses on request
 The system SHALL send the number of chunks in the `stream` query parameter (1–1000), flushing each one, with the gap in `interval` (default 100 ms, at most 60 s) between them.
